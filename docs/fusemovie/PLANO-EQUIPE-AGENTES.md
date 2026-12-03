@@ -32,7 +32,7 @@ filmado. Quando a edição precisa de uma tomada que o material não tem (um dro
 mão segurando o produto, um personagem), o agente Tomadas pede ao Higgsfield, pelo MCP dele, e o clipe
 gerado entra na linha do tempo como qualquer outro (seção 3.6).
 
-Quem compra (padrão até o dono decidir, seção 9): criadores de conteúdo, agências pequenas e pequenos
+Quem compra (decisão do dono, seção 9): criadores de conteúdo, agências pequenas e pequenos
 negócios do Brasil que querem Reels e anúncios prontos sem saber editar. Interface em pt-BR (os
 catálogos `{app}` já existem).
 
@@ -241,18 +241,20 @@ um push por onda no `studio-redesign`, `cargo clippy` local antes do commit.
 | portão do dono | instalar a pré-release e rodar "Criar com a equipe" de verdade com Claude e com Codex; confirmar termos de uso dos logins (3.4) | — | dono aprovou por print/vídeo |
 | A4 (opcional) | ElevenLabs; Pacote Motion | seção 6 | conforme decisão do dono |
 
-## 9. Decisões do dono ainda abertas (não bloqueiam A0 a A2)
+## 9. Decisões do dono (respondidas em 2026-12-03)
 
-1. **Público e preço**: padrão assumido = criadores e pequenos negócios do Brasil; vender como licença
-   anual do app ou assinatura?
-2. **Login dos modelos**: assinatura do usuário (Claude/ChatGPT) ou só chave de API (depende dos termos,
-   3.4).
-3. **Nome comercial**: continua Fusemovie?
-4. **Assinatura de código** do instalador Windows (custa dinheiro; evita o aviso do SmartScreen) antes
-   de vender.
-5. **macOS** (o público de criadores usa muito Mac): fica fora até o dono pedir.
-6. **Higgsfield:** o cliente usa a própria conta (padrão deste plano) ou o produto revende créditos?
-   Conferir também nos termos do Higgsfield se um app comercial pode usar o MCP com a conta do cliente.
+1. **Público:** criadores de conteúdo, agências pequenas e pequenos negócios, os três.
+2. **Venda:** assinatura mensal.
+3. **Login dos modelos:** a assinatura do próprio cliente (Claude/ChatGPT). Se os termos atuais da
+   Anthropic ou da OpenAI não permitirem num app comercial, cai para chave de API do cliente e o dono é
+   avisado (portão da seção 8).
+4. **Higgsfield:** a conta do próprio cliente, que paga os créditos dele. O produto não revende
+   créditos. Conferir nos termos do Higgsfield que o uso do MCP com a conta do cliente é permitido.
+5. **Nome:** continua Fusemovie por enquanto; o dono vai trocar depois. Manter o nome só nos catálogos
+   `{app}`, sem espalhar no código, para a troca ser simples.
+6. **Assinatura de código do instalador Windows:** não por enquanto (o cliente verá o aviso do
+   SmartScreen).
+7. **macOS:** fica para depois; agora só Windows.
 
 ## 10. Critérios de aceite
 
