@@ -1,5 +1,9 @@
 # Fusemovie: instruções para o orquestrador
 
+> **Atualização 2026-12-03:** as Ondas 0 e 1 abaixo (seções 2, 3 e 4) **já foram feitas** em
+> 2026-11-11/12 e não se repetem. O que fazer agora está em [`PLANO.md`](PLANO.md) (plano único).
+> Deste arquivo valem só as regras e os comandos: seções 1, 5, 6 e 7.
+
 Para a sessão Opus 5.5 que vai lançar os agentes. O que falta e por quê está em [`PLANO.md`](PLANO.md);
 leia-o primeiro (5 minutos). Este arquivo diz **como** executar: regras, passos de cada onda, os prompts
 prontos dos agentes e os comandos.
