@@ -391,7 +391,7 @@ Sem transcrição no build: tire a etapa 2 e as legendas da etapa 4, e renumere 
 
 ## 6. Depois da integração
 
-Pare e entregue ao dono o instalador e a lista de teste da seção 4 do `PLANO.md`. Não lance agentes de
+Pare e entregue ao dono o instalador e a lista de teste da seção 0.2 do `PLANO.md`. Não lance agentes de
 acabamento antes de ele responder. A Onda 2 está descrita lá.
 
 ## 7. Comandos

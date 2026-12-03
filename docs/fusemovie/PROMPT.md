@@ -1,6 +1,6 @@
 # Prompt para iniciar a implementação
 
-Abra o Claude Code (Opus 5.5) na pasta `C:\FuseDevusemovie` e cole o texto abaixo.
+Abra o Claude Code (Opus 5.5) na pasta `C:\FuseDev\fusemovie` e cole o texto abaixo.
 
 ---
 
