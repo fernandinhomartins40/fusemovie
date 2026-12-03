@@ -27,6 +27,13 @@ pub struct BridgeClient {
     /// never holds up the others or leaves its late reply for the next one to read (#1538).
     idle: Mutex<Vec<Conn>>,
     next_id: AtomicU64,
+    /// Sent as `agent` on every request, so the app knows which team agent issued it.
+    agent: Option<String>,
+}
+
+/// A team agent id: 1 to 24 of `a-z`, `0-9` and `-` (the app enforces the same rule).
+pub fn valid_agent_id(id: &str) -> bool {
+    (1..=24).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 impl BridgeClient {
@@ -38,7 +45,16 @@ impl BridgeClient {
         if !matches!(host, "127.0.0.1" | "localhost" | "[::1]" | "::1") {
             return Err(AutomationError::BadRequest(format!("bridge address must be loopback, got `{addr}`")));
         }
-        Ok(Self { addr, token: std::env::var("FILMCRAFT_CONTROL_TOKEN").ok(), idle: Mutex::new(Vec::new()), next_id: AtomicU64::new(1) })
+        Ok(Self { addr, token: std::env::var("FILMCRAFT_CONTROL_TOKEN").ok(), idle: Mutex::new(Vec::new()), next_id: AtomicU64::new(1), agent: None })
+    }
+
+    /// Tag every request with team agent `id` (`--agent`); a malformed id is refused here.
+    pub fn with_agent(mut self, id: &str) -> Result<Self, AutomationError> {
+        if !valid_agent_id(id) {
+            return Err(AutomationError::BadRequest(format!("agent id must be 1-24 of a-z, 0-9 and -, got `{id}`")));
+        }
+        self.agent = Some(id.to_string());
+        Ok(self)
     }
 
     /// Run engine command `id` in the app. A blocking export (`file.exportMedia` with
@@ -88,7 +104,11 @@ impl BridgeClient {
                 None => self.connect().await?,
             };
             let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-            let line = format!("{}\n", json!({"id": id, "token": self.token, "method": method, "params": params}));
+            let mut req = json!({"id": id, "token": self.token, "method": method, "params": params});
+            if let (Some(agent), Some(o)) = (&self.agent, req.as_object_mut()) {
+                o.insert("agent".into(), json!(agent));
+            }
+            let line = format!("{req}\n");
             let res: Result<Value, AutomationError> = async {
                 conn.1.write_all(line.as_bytes()).await.map_err(|e| AutomationError::Bridge(e.to_string()))?;
                 let mut buf = String::new();
@@ -316,5 +336,29 @@ mod tests {
         assert_eq!(seen.len(), 2);
         assert!(seen.iter().all(|request| request["token"] == token));
         assert_eq!(seen[1]["params"]["params"]["path"], "/owner/project.fcproj");
+    }
+
+    /// `--agent` tags every request; without it no `agent` key is sent (old apps keep working).
+    #[tokio::test]
+    async fn agent_id_is_sent_on_every_request() {
+        // The fake app serves one connection, so each client gets its own.
+        let (plain_addr, plain_seen) = fake_app(Value::Null).await;
+        BridgeClient::new(plain_addr).unwrap().call("ui.inspect", json!({})).await.unwrap();
+        let (addr, seen) = fake_app(Value::Null).await;
+        let tagged = BridgeClient::new(addr).unwrap().with_agent("montador").unwrap();
+        tagged.call("ui.inspect", json!({})).await.unwrap();
+        tagged.execute("timeline.razor", json!({})).await.unwrap();
+        assert!(plain_seen.lock().await[0].get("agent").is_none());
+        let seen = seen.lock().await;
+        assert_eq!(seen.len(), 2);
+        assert!(seen.iter().all(|r| r["agent"] == "montador"));
+    }
+
+    #[test]
+    fn malformed_agent_ids_are_refused() {
+        for bad in ["", "Montador", "a b", "x".repeat(25).as_str(), "som_1", "ç"] {
+            assert!(BridgeClient::new("127.0.0.1:1").unwrap().with_agent(bad).is_err(), "{bad}");
+        }
+        assert!(BridgeClient::new("127.0.0.1:1").unwrap().with_agent("som-2").is_ok());
     }
 }

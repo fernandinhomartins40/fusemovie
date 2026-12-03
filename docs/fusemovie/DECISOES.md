@@ -1,0 +1,86 @@
+# Fusemovie: decisões registradas
+
+Decisões que o [`PLANO.md`](PLANO.md) não cobria, ou que dependem de documentação externa. A mais
+recente fica no fim. Cada uma diz a fonte e a data em que foi conferida.
+
+## 2026-12-03 · Termos de uso: login do cliente em app comercial
+
+Conferido nas páginas oficiais em 2026-12-03. **Não é parecer jurídico**: o dono confirma antes de vender
+(portão da seção 8 do plano).
+
+### Anthropic (Claude Code)
+
+Fonte: <https://code.claude.com/docs/en/legal-and-compliance>, seções "Can customers offer Claude Code in
+their products?" e "Authentication and credential use".
+
+- **Permitido:** o usuário final entra no **binário do Claude Code sem modificação** com a **própria
+  assinatura** ("Nor does it prevent an end user from signing in to the unmodified Claude Code binary with
+  their own Claude subscription, including where a platform hosts Claude Code"), ou usa a **própria chave
+  de API**.
+- **Condições** (para um produto que roda o Claude Code): aceitar os Commercial Terms of Service da
+  Anthropic; não modificar o binário nem desativar métodos de login; **não pagar, revender ou
+  intermediar** o uso do Claude pelo cliente; o login acontece só pelo fluxo da própria Anthropic; o app
+  **nunca** coleta, guarda ou repassa credenciais ou tokens da conta Claude.
+- **Proibido:** o app oferecer "entrar com Claude.ai" dentro dele, ou usar tokens OAuth da assinatura
+  fora do Claude Code (por exemplo, no Agent SDK dentro do nosso processo).
+- **Atenção:** os limites das assinaturas Pro/Max/Ultra "pressupõem uso individual comum"; uma equipe de
+  6 agentes em paralelo gasta o limite mais rápido.
+
+**Decisão:** o Fusemovie abre o `claude` que o usuário instalou, sem mexer nele, e o login é feito
+pelo próprio usuário no Claude Code (`claude` / `/login`), fora do Fusemovie. O Fusemovie não lê nem
+guarda credenciais. A chave de API do usuário é a alternativa (variável de ambiente
+`ANTHROPIC_API_KEY` passada ao processo; nunca em arquivo do projeto). **Pendente do dono:** aceitar
+os Commercial Terms da Anthropic antes de vender.
+
+### OpenAI (Codex)
+
+Fontes: <https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites>
+(atualizada em 2026-12) e a documentação do `codex app-server`.
+
+- O uso do plano ChatGPT em **apps comerciais** é pelo programa **"Sign in with ChatGPT"**, só para
+  parceiros aprovados ("We've launched with a limited set of partners"; parceiros comerciais preenchem
+  um formulário de interesse em <https://openai.com/form/sign-in-with-chatgpt-interest/>).
+- Ferramentas **open source** suportadas continuam liberadas a todos os usuários do ChatGPT.
+- A documentação oficial não diz que um app comercial fechado pode usar o login ChatGPT do próprio
+  Codex. Relatos de terceiros (não oficiais) dizem que a OpenAI não aprova esse uso sem parceria.
+
+**Decisão:** o Fusemovie é open source (MIT OR Apache-2.0), então o desenvolvimento e o uso do código
+aberto seguem com o login ChatGPT do Codex. **Para a versão vendida por assinatura, o Codex usa a chave
+de API do cliente** até a OpenAI aprovar o Fusemovie no "Sign in with ChatGPT". **Pendente do dono:**
+preencher o formulário de interesse da OpenAI, se quiser o login ChatGPT no produto pago.
+
+### Higgsfield (MCP)
+
+Fontes: <https://higgsfield.ai/enterprise-help-center/platform/integrations>,
+<https://higgsfield-enterprise-help.higgsfield.app/docs/mcp-cli-integrations>,
+<https://beta.higgsfield.ai/terms-of-use-agreement> (versão beta dos termos; a página
+`higgsfield.ai/terms-of-service` deu 404 em 2026-12-03).
+
+- MCP oficial: `https://mcp.higgsfield.ai/mcp`, HTTP "streamable", login **OAuth** da conta do usuário
+  (sem chave de API). As gerações gastam os créditos do workspace do usuário, com o preço normal.
+- Para o Claude Code a documentação oficial indica o CLI + skills do Higgsfield; o MCP por HTTP
+  (`claude mcp add --transport http higgsfield https://mcp.higgsfield.ai/mcp` e `/mcp` › Authenticate)
+  é o caminho padrão de qualquer cliente MCP e está listado como suportado ("another MCP-compatible
+  agent").
+- **Os nomes das ferramentas não são publicados.** Só aparecem no `tools/list` depois do login.
+- Os termos (versão beta) liberam o acesso "para fins pessoais ou internos do próprio negócio" e o uso
+  comercial dos resultados. Não falam de apps de terceiros que usam a conta do cliente.
+
+**Decisão:** o cliente conecta a **própria** conta Higgsfield pelo fluxo OAuth do Claude Code; o
+Fusemovie não vê a senha nem o token, não revende créditos e pergunta antes de cada gasto. Como os
+nomes das ferramentas não são fixos, o `--allowedTools` libera o servidor inteiro (`mcp__higgsfield`) e
+a receita do Tomadas descreve as ferramentas pela função. **Pendente do dono:** confirmar com o
+Higgsfield (suporte ou termos finais) que um app comercial pode usar o MCP com a conta do cliente.
+
+## 2026-12-03 · Claude Code CLI: flags conferidas
+
+Fonte: <https://code.claude.com/docs/en/cli-reference>. As flags da seção 3.4 do plano continuam
+valendo: `-p`, `--input-format stream-json`, `--output-format stream-json`, `--verbose`, `--mcp-config`
+(arquivos ou JSON em linha, separados por espaço), `--strict-mcp-config`, `--allowedTools` (lista
+separada por espaço), `--permission-mode`, `--model`, `--append-system-prompt`. O
+`claude mcp login <nome>` roda o OAuth de um servidor HTTP sem o painel `/mcp`.
+
+**Decisão:** a configuração do Higgsfield fica no escopo do usuário (`claude mcp add --scope user`),
+porque a documentação não garante que o login OAuth vale com `--strict-mcp-config` + JSON em linha. O
+Tomadas então roda sem `--strict-mcp-config`, com `--allowedTools` limitado a `mcp__fusemovie` e
+`mcp__higgsfield`; os outros agentes rodam com `--strict-mcp-config`.

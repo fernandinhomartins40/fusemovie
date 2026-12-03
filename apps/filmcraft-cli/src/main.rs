@@ -109,6 +109,7 @@ OPTIONS
                                 project take turns, so each edits what the last one saved
   --save-as <p.fcproj>          save the project to this path when done
   --bridge <127.0.0.1:PORT>     send commands to the running app (`filmcraft --control PORT`)
+  --agent <id>                  `mcp --bridge`: tag every request as team agent <id> (a-z, 0-9, -; 1-24)
   --data-dir <dir>              FilmCraft data directory for user export presets (headless;
                                 default: the app's data directory)
   --keep-going                  `run`: report failing lines and continue
@@ -548,11 +549,15 @@ async fn cli_render(a: &Args) {
 }
 
 async fn cli_mcp(a: &Args) {
-    if let Some(opt) = a.unknown_opt(&["--bridge", "--project", "--demo", "--data-dir"]) {
+    if let Some(opt) = a.unknown_opt(&["--bridge", "--agent", "--project", "--demo", "--data-dir"]) {
         usage(format!("unknown mcp option `{opt}`"));
     }
+    if a.flag("--agent") && a.opt("--agent").is_none() {
+        usage("mcp: --agent needs an id");
+    }
     let server = match a.opt("--bridge") {
-        Some(addr) => filmcraft_automation::FilmcraftMcp::bridge(addr).unwrap_or_else(|e| usage(e)),
+        Some(addr) => filmcraft_automation::FilmcraftMcp::bridge_as(addr, a.opt("--agent")).unwrap_or_else(|e| usage(e)),
+        None if a.flag("--agent") => usage("mcp: --agent needs --bridge (it tags requests to the running app)"),
         None => match Backend::open(a) {
             Backend::Local(s) => filmcraft_automation::FilmcraftMcp::headless(*s),
             Backend::Bridge(_) => usage("mcp: use --bridge ADDR to drive a running app"),

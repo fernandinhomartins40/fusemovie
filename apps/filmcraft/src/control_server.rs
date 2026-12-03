@@ -16,6 +16,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
 use filmcraft_ui_egui::ControlRequest;
+use filmcraft_ui_egui::control::valid_agent_id;
 use serde_json::{Value, json};
 use subtle::ConstantTimeEq;
 
@@ -155,13 +156,14 @@ fn serve_with_timeout(
     stream.set_read_timeout(Some(timeout))?;
     stream.set_write_timeout(Some(timeout))?;
     let read = stream.try_clone()?;
-    serve_lines(read, stream, token, |method, params| {
+    serve_lines(read, stream, token, |method, params, agent| {
         // Until the app can drain the queue, a request would outlive its 60 s reply wait and
         // still run after startup: reject it instead, so a client retry is the only copy (#3436).
         if !ready.load(Ordering::Relaxed) {
             return Some(json!({"ok": false, "error": "the app is still starting; send the request again"}));
         }
-        let (req, rrx) = ControlRequest::new(method, params);
+        let (mut req, rrx) = ControlRequest::new(method, params);
+        req.agent = agent;
         tx.send(req).ok()?;
         ctx.request_repaint();
         Some(rrx.recv_timeout(Duration::from_secs(60)).unwrap_or_else(|_| json!({"ok": false, "error": "timeout"})))
@@ -175,6 +177,8 @@ enum Line {
         id: Value,
         method: String,
         params: Value,
+        /// Team agent id (`--agent`), validated.
+        agent: Option<String>,
     },
     Blank,
     /// Not a request: reply with this error and close the connection.
@@ -205,7 +209,14 @@ fn parse_line(bytes: &[u8], token: &str) -> Line {
     if !authenticated {
         return Line::Reject("control authentication failed; closing the connection".into());
     }
-    Line::Request { id: obj.get("id").cloned().unwrap_or(Value::Null), method: method.to_string(), params: obj.get("params").cloned().unwrap_or(json!({})) }
+    // A malformed agent id is a protocol error like the others: nothing runs and the connection
+    // closes, so a request is never attributed to the wrong agent (or to none).
+    let agent = match obj.get("agent") {
+        None => None,
+        Some(Value::String(a)) if valid_agent_id(a) => Some(a.clone()),
+        Some(_) => return Line::Reject("invalid `agent` (expected 1-24 of a-z, 0-9 and -); closing the connection".into()),
+    };
+    Line::Request { id: obj.get("id").cloned().unwrap_or(Value::Null), method: method.to_string(), params: obj.get("params").cloned().unwrap_or(json!({})), agent }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -242,9 +253,9 @@ fn read_bounded_line(reader: &mut impl BufRead, buf: &mut Vec<u8>, max: usize) -
 }
 
 /// Serve requests from `read`, answering on `out`, until the peer closes, sends something that is
-/// not a request, or `handle` returns `None` (app gone). `handle` gets `(method, params)` and
+/// not a request, or `handle` returns `None` (app gone). `handle` gets `(method, params, agent)` and
 /// returns the reply object (the request's `id` is added here).
-fn serve_lines<R: Read, W: Write>(read: R, mut out: W, token: &str, mut handle: impl FnMut(String, Value) -> Option<Value>) {
+fn serve_lines<R: Read, W: Write>(read: R, mut out: W, token: &str, mut handle: impl FnMut(String, Value, Option<String>) -> Option<Value>) {
     let mut reader = BufReader::new(read);
     let mut buf = Vec::new();
     loop {
@@ -257,8 +268,8 @@ fn serve_lines<R: Read, W: Write>(read: R, mut out: W, token: &str, mut handle: 
             Ok(true) => match parse_line(&buf, token) {
                 Line::Blank => continue,
                 Line::Reject(e) => e,
-                Line::Request { id, method, params } => {
-                    let Some(mut r) = handle(method, params) else { return };
+                Line::Request { id, method, params, agent } => {
+                    let Some(mut r) = handle(method, params, agent) else { return };
                     if let Some(o) = r.as_object_mut() {
                         o.insert("id".into(), id);
                     }

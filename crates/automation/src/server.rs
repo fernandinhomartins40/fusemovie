@@ -224,7 +224,15 @@ impl FilmcraftMcp {
         Self { backend: Arc::new(Backend::Headless(Arc::new(Mutex::new(session)))), render_lock: Arc::default(), tool_router: Self::tool_router() }
     }
     pub fn bridge(addr: &str) -> Result<Self, AutomationError> {
-        Ok(Self { backend: Arc::new(Backend::Bridge(Arc::new(BridgeClient::new(addr)?))), render_lock: Arc::default(), tool_router: Self::tool_router() })
+        Self::bridge_as(addr, None)
+    }
+    /// Like [`Self::bridge`], with every request tagged as team agent `agent` (`--agent`).
+    pub fn bridge_as(addr: &str, agent: Option<&str>) -> Result<Self, AutomationError> {
+        let client = match agent {
+            Some(id) => BridgeClient::new(addr)?.with_agent(id)?,
+            None => BridgeClient::new(addr)?,
+        };
+        Ok(Self { backend: Arc::new(Backend::Bridge(Arc::new(client))), render_lock: Arc::default(), tool_router: Self::tool_router() })
     }
 
     pub async fn serve_stdio(self) -> Result<(), AutomationError> {

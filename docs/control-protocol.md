@@ -18,6 +18,11 @@ the desktop leaves the listener closed. Every raw JSON request must include the 
 `token` string; missing or incorrect credentials get an error and close the connection before any
 request is dispatched. Loopback alone does not restrict clients to the desktop owner's OS account.
 
+A request may carry a top-level `agent` string naming the team agent that sent it (1 to 24 of
+`a-z`, `0-9` and `-`). `filmcraft-cli mcp --bridge ADDR --agent ID` adds it to every request. Any
+other `agent` value is a protocol error: nothing runs and the connection closes. Requests without
+`agent` behave as before.
+
 Socket reads and writes time out after two minutes without progress, releasing the connection slot.
 Expiration closes the connection without an unsolicited reply; reconnect before the next request
 (the CLI / MCP bridge does this automatically). Waiting for a UI reply has its separate 60-second

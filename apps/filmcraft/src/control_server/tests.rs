@@ -5,7 +5,7 @@ const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789a
 fn run(input: &[u8]) -> (Vec<Value>, Vec<String>) {
     let mut out = Vec::new();
     let mut calls = Vec::new();
-    serve_lines(input, &mut out, TOKEN, |m, _p| {
+    serve_lines(input, &mut out, TOKEN, |m, _p, _a| {
         calls.push(m);
         Some(json!({"ok": true, "result": null}))
     });
@@ -90,7 +90,7 @@ fn tcp_connection_is_closed_after_junk() {
     let server = std::thread::spawn(move || {
         let (s, _) = listener.accept().unwrap();
         let read = s.try_clone().unwrap();
-        serve_lines(read, s, TOKEN, |_, _| Some(json!({"ok": true})));
+        serve_lines(read, s, TOKEN, |_, _, _| Some(json!({"ok": true})));
     });
     let mut c = TcpStream::connect(addr).unwrap();
     c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
@@ -370,4 +370,62 @@ fn authenticated_tcp_request_reaches_the_ui_queue() {
     c.read_to_string(&mut reply).unwrap();
     server.join().unwrap();
     assert_eq!(serde_json::from_str::<Value>(&reply).unwrap(), json!({"id": 7, "ok": true}));
+}
+
+#[test]
+fn malformed_agent_closes_before_the_command_runs() {
+    for bad in [json!(""), json!("Montador"), json!("x".repeat(25)), json!(7), json!(null)] {
+        let input = format!("{}
+{}
+", json!({"token": TOKEN, "agent": bad, "method": "app.quit"}), json!({"token": TOKEN, "method": "ui.inspect"}));
+        let (replies, calls) = run(input.as_bytes());
+        assert!(calls.is_empty(), "{bad}: {calls:?}");
+        assert_eq!(replies.len(), 1);
+        assert!(replies[0]["error"].as_str().unwrap().contains("invalid `agent`"), "{}", replies[0]);
+    }
+}
+
+/// Two agents on two connections: every queued request carries its own connection's agent id,
+/// and an untagged client's requests carry none.
+#[test]
+fn each_connection_tags_requests_with_its_agent() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (tx, rx) = channel::<ControlRequest>();
+    accept_loop_in_background(listener, tx);
+    let send = |agent: Option<&str>, n: u32| {
+        let agent = agent.map(str::to_string);
+        std::thread::spawn(move || {
+            let mut c = TcpStream::connect(addr).unwrap();
+            c.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            let mut r = BufReader::new(c.try_clone().unwrap());
+            for i in 0..n {
+                let mut req = json!({"id": i, "token": TOKEN, "method": "engine.execute", "params": {"n": i}});
+                if let Some(a) = &agent {
+                    req["agent"] = json!(a);
+                }
+                writeln!(c, "{req}").unwrap();
+                let mut line = String::new();
+                r.read_line(&mut line).unwrap();
+            }
+        })
+    };
+    let clients = [send(Some("montador"), 3), send(Some("som"), 3), send(None, 2)];
+    let mut seen: Vec<(Option<String>, u64)> = Vec::new();
+    for _ in 0..8 {
+        let req = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        seen.push((req.agent.clone(), req.params["n"].as_u64().unwrap()));
+        req.reply.send(json!({"ok": true})).unwrap();
+    }
+    for c in clients {
+        c.join().unwrap();
+    }
+    let of = |a: Option<&str>| seen.iter().filter(|(x, _)| x.as_deref() == a).map(|(_, n)| *n).collect::<Vec<_>>();
+    assert_eq!(of(Some("montador")), [0, 1, 2]);
+    assert_eq!(of(Some("som")), [0, 1, 2]);
+    assert_eq!(of(None), [0, 1]);
+}
+
+fn accept_loop_in_background(listener: TcpListener, tx: Sender<ControlRequest>) {
+    std::thread::spawn(move || accept_loop(listener, tx, egui::Context::default(), TOKEN.to_string(), Arc::new(AtomicBool::new(true))));
 }

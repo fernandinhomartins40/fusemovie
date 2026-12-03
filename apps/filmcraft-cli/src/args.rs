@@ -10,6 +10,7 @@ const VALUED: &[&str] = &[
     "--project",
     "--save-as",
     "--bridge",
+    "--agent",
     "--format",
     "--scale",
     "--quality",

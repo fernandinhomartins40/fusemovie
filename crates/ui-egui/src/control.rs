@@ -57,13 +57,21 @@ pub struct ControlRequest {
     pub method: String,
     pub params: Value,
     pub reply: Sender<Value>,
+    /// The team agent that sent it (`filmcraft-cli mcp --bridge ADDR --agent ID`), already
+    /// checked by [`valid_agent_id`]; `None` for an untagged client.
+    pub agent: Option<String>,
 }
 
 impl ControlRequest {
     pub fn new(method: impl Into<String>, params: Value) -> (Self, std::sync::mpsc::Receiver<Value>) {
         let (tx, rx) = std::sync::mpsc::channel();
-        (Self { method: method.into(), params, reply: tx }, rx)
+        (Self { method: method.into(), params, reply: tx, agent: None }, rx)
     }
+}
+
+/// A team agent id: 1 to 24 of `a-z`, `0-9` and `-` (the bridge enforces the same rule).
+pub fn valid_agent_id(id: &str) -> bool {
+    (1..=24).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 pub enum Outcome {
