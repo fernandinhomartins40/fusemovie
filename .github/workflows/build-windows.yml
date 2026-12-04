@@ -58,7 +58,9 @@ jobs:
       # Window › Codex runs `codex app-server`; the installer puts codex.exe next to the app.
       - name: Fetch the Codex CLI
         run: |
-          npm install -g @openai/codex
+          # The platform build is an optional dependency the runner's npm no longer installs: fetch it directly.
+          $ver = npm view @openai/codex version
+          npm install -g "@openai/codex@$ver-win32-x64"
           $root = npm root -g
           $exe = Get-ChildItem -Path (Join-Path $root '@openai') -Recurse -Filter codex.exe | Select-Object -First 1
           if (-not $exe) { throw "codex.exe not found under $root" }
