@@ -205,3 +205,6 @@ SHA-256 (`crates/speech/src/models.rs`, `docs/transcripts.md`).
 | `docs/redesign/fusemovie/new-project-1100x620.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
 | `docs/redesign/fusemovie/new-project-1440x900.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
 | `docs/redesign/fusemovie/equipe-cursores.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (agent_cursors_ui test) | MIT OR Apache-2.0 |
+| `docs/redesign/fusemovie/equipe-formulario.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio team_tests) | MIT OR Apache-2.0 |
+| `docs/redesign/fusemovie/equipe-corrida.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio team_tests) | MIT OR Apache-2.0 |
+| `docs/redesign/fusemovie/equipe-fim.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio team_tests) | MIT OR Apache-2.0 |

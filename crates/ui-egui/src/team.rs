@@ -123,7 +123,8 @@ impl Role {
         }
     }
 
-    fn color(self, t: &crate::theme::Tokens) -> egui::Color32 {
+    /// The agent's colour (cursor, card).
+    pub fn color(self, t: &crate::theme::Tokens) -> egui::Color32 {
         match self {
             Role::Editor => t.agent[0],
             Role::Graphics => t.agent[1],

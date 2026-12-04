@@ -26,6 +26,7 @@ const DEFAULT_MODEL: &str = "gpt-6.1-sol";
 pub(crate) const PACE: f64 = 0.12;
 /// Its cursor in [`crate::agent_cursors`]: a team of one.
 pub(crate) const CURSOR: &str = "create-ai";
+#[cfg(test)]
 pub(crate) const COMMAND: &str = "file.createWithAi";
 /// Files taken from a folder or a drop at most (a run looks at every clip).
 const MAX_MEDIA: usize = 500;
@@ -223,7 +224,7 @@ fn media_exts() -> Vec<String> {
 }
 
 /// The media files in `paths`: a folder gives the media directly inside it, by name.
-fn expand(paths: Vec<String>) -> Vec<String> {
+pub(crate) fn expand(paths: Vec<String>) -> Vec<String> {
     let mut out = Vec::new();
     for path in paths {
         let p = std::path::Path::new(&path);
@@ -325,7 +326,7 @@ fn start(app: &mut FilmcraftApp, ctx: &egui::Context) {
     codex_panel::ensure_started(app);
     let mut all = media.clone();
     all.extend(reference.into_iter().chain(music));
-    let made = if app.codex.is_running() { new_project(app, ctx, &all) } else { Err(stopped_reason(app)) };
+    let made = if app.codex.is_running() { new_project(app, ctx, &all, None) } else { Err(stopped_reason(app)) };
     if let Err(e) = made {
         if let Some(d) = app.create_ai.dialog.as_mut() {
             d.error = Some(e);
@@ -359,8 +360,8 @@ fn with_extras(briefing: &str, reference: Option<&str>, music: Option<&str>) -> 
 }
 
 /// A new project with `paths` in its bin and the empty sequence "Assembly", in the format of the
-/// first clip with a picture.
-fn new_project(app: &mut FilmcraftApp, ctx: &egui::Context, paths: &[String]) -> Result<(), String> {
+/// first clip with a picture, or in `size` when given.
+pub(crate) fn new_project(app: &mut FilmcraftApp, ctx: &egui::Context, paths: &[String], size: Option<(u32, u32)>) -> Result<(), String> {
     crate::studio::new_doc::guard_unsaved(app, ctx)?;
     let name = paths
         .first()
@@ -384,6 +385,10 @@ fn new_project(app: &mut FilmcraftApp, ctx: &egui::Context, paths: &[String]) ->
         if fps.is_finite() && fps > 0.0 {
             o.insert("fps".into(), json!(fps));
         }
+    }
+    if let (Some((w, h)), Some(o)) = (size, params.as_object_mut()) {
+        o.insert("width".into(), json!(w));
+        o.insert("height".into(), json!(h));
     }
     crate::menus::invoke(app, ctx, "file.newSequence", params)?;
     app.ui.mode = crate::state::Mode::Edit;
@@ -730,7 +735,8 @@ fn create_button(ui: &mut Ui, t: &Tokens, enabled: bool) -> egui::Response {
 /// Take the pointer over everything but the Codex column (the progress bar sits above this).
 pub(crate) fn lock(app: &FilmcraftApp, ctx: &egui::Context) {
     let s = ctx.content_rect();
-    let rects = match app.codex.dock() {
+    // the Codex column, or the team's
+    let rects = match app.codex.dock().or(app.studio.team.rect) {
         Some(d) => vec![
             Rect::from_min_max(s.min, pos2(d.left(), s.bottom())),
             Rect::from_min_max(pos2(d.right(), s.top()), s.max),

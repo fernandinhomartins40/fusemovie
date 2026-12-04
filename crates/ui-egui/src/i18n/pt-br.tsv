@@ -3880,3 +3880,26 @@ team.role	Reviewer	Revisor
 	{agent} only adjusts the color and doesn't move clips.	O {agent} só ajusta a cor e não mexe nos clipes.
 	{agent} stopped.	O {agent} parou.
 	{agent} stopped: {error}	O {agent} parou: {error}
+	Create with the team	Criar com a equipe
+	Drop your clips and say what the video should be: the agents edit it together.	Solte seus clipes e diga como o vídeo deve ser: os agentes editam juntos.
+	Material	Material
+	What should the video be?	Como deve ser o vídeo?
+	Recipe	Receita
+	Drop a folder or clips here, or click to choose a folder	Solte uma pasta ou clipes aqui, ou clique para escolher uma pasta
+	{n} files ready	{n} arquivos prontos
+	The Director is planning	O Diretor está planejando
+	The team is editing	A equipe está editando
+	Review, round {n}	Revisão, volta {n}
+	Stopped	Parado
+	You took over	Você assumiu
+	Waiting	Esperando
+	Team	Equipe
+	{done} of {total} tasks	{done} de {total} tarefas
+	Take over	Assumir
+	Export Reel	Exportar Reel
+	Redo with another briefing	Refazer com outro briefing
+	Undo everything by…	Desfazer tudo do…
+	Step {n}	Etapa {n}
+	Plan	Plano
+	{agent}: {n} edits taken back.	{agent}: {n} edições desfeitas.
+	Project saved.	Projeto salvo.

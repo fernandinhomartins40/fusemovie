@@ -306,7 +306,7 @@ fn aspect(w: u32, h: u32) -> String {
 }
 
 /// Studio fields: dark fill, 1 px border, 30 points tall, 13.5 px text.
-fn field_style(t: Tokens, ui: &mut egui::Ui) {
+pub(super) fn field_style(t: Tokens, ui: &mut egui::Ui) {
     ui.style_mut().override_font_id = Some(Tokens::ui(13.5));
     let s = ui.spacing_mut();
     s.interact_size.y = 30.0;
@@ -326,7 +326,7 @@ fn field_style(t: Tokens, ui: &mut egui::Ui) {
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, t.separator);
 }
 
-fn field_label(t: Tokens, ui: &mut egui::Ui, text: &str) {
+pub(super) fn field_label(t: Tokens, ui: &mut egui::Ui, text: &str) {
     ui.label(egui::RichText::new(text).font(Tokens::ui(12.5)).color(t.text_dim));
 }
 

@@ -14,7 +14,7 @@ fn app() -> FilmcraftApp {
     FilmcraftApp::new(s)
 }
 
-fn harness_with(app: FilmcraftApp, w: f32, h: f32) -> Harness<'static, FilmcraftApp> {
+pub(super) fn harness_with(app: FilmcraftApp, w: f32, h: f32) -> Harness<'static, FilmcraftApp> {
     let mut h = Harness::builder().with_size(vec2(w, h)).with_max_steps(10_000).build_eframe(move |_cc| app);
     for _ in 0..6 {
         h.step();
@@ -26,7 +26,7 @@ fn harness(w: f32, h: f32) -> Harness<'static, FilmcraftApp> {
     harness_with(app(), w, h)
 }
 
-fn rect_of(h: &Harness<'static, FilmcraftApp>, id: &str) -> Option<Rect> {
+pub(super) fn rect_of(h: &Harness<'static, FilmcraftApp>, id: &str) -> Option<Rect> {
     let [x, y, w, hh] = h.state().auto.elements.iter().find(|e| e.id == id)?.rect;
     Some(Rect::from_min_size(pos2(x, y), vec2(w, hh)))
 }
@@ -41,7 +41,7 @@ fn click(h: &mut Harness<'static, FilmcraftApp>, at: Pos2) {
     h.step();
 }
 
-fn click_id(h: &mut Harness<'static, FilmcraftApp>, id: &str) {
+pub(super) fn click_id(h: &mut Harness<'static, FilmcraftApp>, id: &str) {
     let r = rect_of(h, id).unwrap_or_else(|| panic!("{id} is not drawn"));
     click(h, r.center());
 }
