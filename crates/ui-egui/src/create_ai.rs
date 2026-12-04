@@ -9,12 +9,12 @@
 //! be seen; the cursor only shows where on the Timeline the last one landed, Codex doesn't use the
 //! mouse.
 
-use egui::{Align2, Color32, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
-use filmcraft_project::{ClipId, ItemId, Sequence, TrackId};
-use filmcraft_time::Tick;
+use egui::{Align2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use filmcraft_project::ItemId;
 use serde_json::{Value, json};
 
 use crate::FilmcraftApp;
+use crate::agent_cursors::edit_label;
 use crate::codex_panel;
 use crate::icons::Icon;
 use crate::native_dialogs::FileDialog;
@@ -24,6 +24,8 @@ use crate::theme::Tokens;
 const DEFAULT_MODEL: &str = "gpt-6.1-sol";
 /// Seconds between Codex's edits during a run, so they appear one by one.
 const PACE: f64 = 0.12;
+/// Its cursor in [`crate::agent_cursors`]: a team of one.
+pub(crate) const CURSOR: &str = "create-ai";
 pub(crate) const COMMAND: &str = "file.createWithAi";
 /// Files taken from a folder or a drop at most (a run looks at every clip).
 const MAX_MEDIA: usize = 500;
@@ -167,7 +169,6 @@ struct Run {
     /// Sent once: later sends are resumes.
     sent: bool,
     started: f64,
-    cursor: Cursor,
     /// Speech to text is there: the recipe with transcription and captions.
     speech: bool,
     /// The briefing as Codex gets it.
@@ -179,32 +180,19 @@ struct Run {
 
 impl Run {
     fn new(briefing: String, clips: usize, speech: bool, model: Option<String>, started: f64) -> Self {
-        Run { stage: Stage::Waiting, model, restore_model: None, sent: false, started, cursor: Cursor::default(), speech, briefing, clips, drawn: false }
+        Run { stage: Stage::Waiting, model, restore_model: None, sent: false, started, speech, briefing, clips, drawn: false }
     }
-}
-
-/// A place on the Timeline: a time, on a track when the command names one.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Spot {
-    time: Tick,
-    track: Option<TrackId>,
-}
-
-/// The cursor that follows the edits.
-#[derive(Default)]
-struct Cursor {
-    /// Where it is drawn now, on the screen.
-    at: Option<Pos2>,
-    target: Option<Spot>,
-    label: &'static str,
-    /// When it last landed, for the ring.
-    landed: f64,
 }
 
 impl CreateAi {
     /// The editor is locked: a run is going.
     pub(crate) fn locked(&self) -> bool {
         self.run.as_ref().is_some_and(|r| matches!(r.stage, Stage::Downloading | Stage::Waiting | Stage::Working | Stage::Paused | Stage::Stopping))
+    }
+
+    /// Codex is editing now (the cursor follows it).
+    pub(crate) fn working(&self) -> bool {
+        self.run.as_ref().is_some_and(|r| r.stage == Stage::Working)
     }
 
     pub(crate) fn dialog_open(&self) -> bool {
@@ -303,89 +291,17 @@ pub(crate) fn hold(app: &FilmcraftApp, now: f64) -> Option<f64> {
     (app.create_ai.hold_until > now).then_some(app.create_ai.hold_until - now)
 }
 
-/// What the user sees for an edit; `None` for commands that only read.
-fn edit_label(command: &str) -> Option<&'static str> {
-    let area = command.split('.').next().unwrap_or(command);
-    Some(match (area, command) {
-        (_, "file.import" | "mediaBrowser.import") => tl!("Importing"),
-        (_, "timeline.place" | "source.insert" | "source.overwrite") => tl!("Placing a clip"),
-        (_, "timeline.razor") => tl!("Cutting"),
-        (_, "transcript.createCaptions") | ("captions", _) => tl!("Captions"),
-        (_, c) if c.contains("Transition") => tl!("Transition"),
-        ("graphics", _) => tl!("Writing the title"),
-        ("lumetri" | "color", _) => tl!("Adjusting the color"),
-        (_, "clip.audioGain") | ("audio" | "essentialSound", _) => tl!("Adjusting the audio"),
-        ("timeline", _) => tl!("Adjusting"),
-        _ => return None,
-    })
-}
-
-/// A track as commands name it: its id, or "V2" / "A1".
-fn track_in(seq: &Sequence, v: Option<&Value>) -> Option<TrackId> {
-    let v = v?;
-    if let Some(id) = v.as_u64() {
-        return seq.track(TrackId(id)).map(|t| t.id);
-    }
-    let mut chars = v.as_str()?.chars();
-    let tracks = match chars.next()? {
-        'v' | 'V' => &seq.video_tracks,
-        'a' | 'A' => &seq.audio_tracks,
-        _ => return None,
-    };
-    let i: usize = chars.as_str().parse().ok()?;
-    tracks.get(i.checked_sub(1)?).map(|t| t.id)
-}
-
-/// Where on the Timeline a command's own parameters point, if they say: the clip it names, else
-/// its time (`time` ticks, `frame` or `seconds`) and `track`.
-fn spot_in(app: &FilmcraftApp, params: &Value) -> Option<Spot> {
-    let seq = app.session.active_sequence()?;
-    let clip = params.get("clip").and_then(Value::as_u64).or_else(|| params.get("clips").and_then(Value::as_array).and_then(|a| a.first()).and_then(Value::as_u64));
-    if let Some((track, it)) = clip.and_then(|c| seq.find_item(ClipId(c))) {
-        let time = if params.get("edge").and_then(Value::as_str) == Some("out") { it.end() } else { it.start };
-        return Some(Spot { time, track: Some(track) });
-    }
-    let time = if let Some(t) = params.get("time").and_then(Value::as_i64) {
-        Some(Tick(t))
-    } else if let Some(f) = params.get("frame").and_then(Value::as_i64) {
-        Some(app.session.sequence_rate().tick_of(f))
-    } else {
-        params.get("seconds").and_then(Value::as_f64).filter(|s| s.is_finite()).map(Tick::from_seconds_f64)
-    };
-    let track = track_in(seq, params.get("track"));
-    if time.is_none() && track.is_none() {
-        return None;
-    }
-    Some(Spot { time: time.unwrap_or_else(|| app.session.playhead()), track })
-}
-
-/// A Timeline place on the screen, from the Timeline's last layout; `None` while it isn't drawn.
-fn spot_pos(app: &FilmcraftApp, spot: Spot) -> Option<Pos2> {
-    let layout = app.tl.layout.as_ref()?;
-    let c = layout.content;
-    let x = layout.x_of(spot.time);
-    let x = if x.is_finite() { x.max(c.left()).min(c.right().max(c.left())) } else { c.left() };
-    let row = spot.track.and_then(|t| layout.rows.iter().find(|r| r.track == t)).map(|r| layout.shown(r)).filter(|r| r.height() > 0.0);
-    Some(pos2(x, row.map_or(c.center().y, |r| r.center().y)))
-}
-
-/// A control request is about to run: during a run, pace the next one and send the cursor to where
-/// this edit lands on the Timeline (the playhead when its parameters don't say).
+/// A control request ran: during a run, pace the next one so each edit can be seen. The cursor goes
+/// to where it landed in [`crate::agent_cursors::observe`].
 pub(crate) fn observe(app: &mut FilmcraftApp, ctx: &egui::Context, method: &str, params: &Value) {
-    if method != "engine.execute" || !matches!(app.create_ai.run.as_ref().map(|r| &r.stage), Some(Stage::Working)) {
+    if method != "engine.execute" || !app.create_ai.working() {
         return;
     }
     let command = params.get("command").or_else(|| params.get("id")).and_then(Value::as_str);
-    let Some(label) = command.and_then(edit_label) else { return };
-    let args = params.get("params").cloned().unwrap_or(Value::Null);
-    let spot = spot_in(app, &args).unwrap_or(Spot { time: app.session.playhead(), track: None });
-    let now = app.now();
-    app.create_ai.hold_until = now + PACE;
-    if let Some(run) = app.create_ai.run.as_mut() {
-        run.cursor.label = label;
-        run.cursor.target = Some(spot);
-        run.cursor.landed = now;
+    if command.and_then(edit_label).is_none() {
+        return;
     }
+    app.create_ai.hold_until = app.now() + PACE;
     ctx.request_repaint();
 }
 
@@ -579,7 +495,7 @@ fn stage_of(app: &FilmcraftApp, total: usize) -> Option<usize> {
     app.codex.assistant_texts().rev().find_map(codex_panel::stage_tag).filter(|n| *n <= total).map(|n| n - 1)
 }
 
-/// The dialog and, during a run, the lock, the progress bar and the cursor. Every frame.
+/// The dialog and, during a run, the lock and the progress bar. Every frame.
 pub(crate) fn show(app: &mut FilmcraftApp, ctx: &egui::Context) {
     tick(app);
     if app.create_ai.dialog_open() {
@@ -588,7 +504,8 @@ pub(crate) fn show(app: &mut FilmcraftApp, ctx: &egui::Context) {
     if app.create_ai.run.is_some() {
         if app.create_ai.locked() {
             lock(app, ctx);
-            cursor(app, ctx);
+        } else {
+            app.agent_cursors.unregister(CURSOR);
         }
         progress(app, ctx);
     }
@@ -832,45 +749,6 @@ fn lock(app: &FilmcraftApp, ctx: &egui::Context) {
     }
 }
 
-/// The pointer over the Timeline, with what it is doing; drawn over everything, takes nothing.
-fn cursor(app: &mut FilmcraftApp, ctx: &egui::Context) {
-    let Some(spot) = app.create_ai.run.as_ref().and_then(|r| r.cursor.target) else { return };
-    let Some(goal) = spot_pos(app, spot) else { return };
-    let (now, t) = (app.now(), app.tokens);
-    let Some(run) = app.create_ai.run.as_mut() else { return };
-    let c = &mut run.cursor;
-    let dt = ctx.input(|i| i.stable_dt).min(0.1);
-    let k = 1.0 - (-dt * 9.0).exp();
-    let at = c.at.unwrap_or(goal);
-    let pos = at + (goal - at) * k;
-    c.at = Some(pos);
-    let ring = ((now - c.landed) / 0.45) as f32;
-    // Only while something moves: a run can last an hour, on any computer.
-    if pos.distance(goal) > 0.5 || ring < 1.0 {
-        ctx.request_repaint();
-    }
-    let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("create-ai-cursor")));
-    if ring < 1.0 && pos.distance(goal) < 12.0 {
-        p.circle_stroke(goal, 6.0 + ring * 22.0, Stroke::new(1.5, t.accent.gamma_multiply(1.0 - ring)));
-    }
-    paint_pointer(&p, pos, t.accent, t.primary_text);
-    let text = p.layout_no_wrap(c.label.to_string(), Tokens::ui(12.0), t.primary_text);
-    let chip = Rect::from_min_size(pos + vec2(16.0, 18.0), text.size() + vec2(14.0, 8.0));
-    p.rect_filled(chip, 7.0, t.accent);
-    p.galley(chip.min + vec2(7.0, 4.0), text, t.primary_text);
-}
-
-/// An arrow pointer with its tip at `tip`.
-fn paint_pointer(p: &egui::Painter, tip: Pos2, fill: Color32, line: Color32) {
-    let pts = [(0.0, 0.0), (0.0, 17.0), (4.5, 13.0), (8.0, 20.0), (11.0, 18.5), (7.5, 12.0), (13.0, 12.0)].map(|(x, y)| tip + vec2(x, y)).to_vec();
-    p.add(egui::Shape::convex_polygon(pts[..3].to_vec(), fill, Stroke::NONE));
-    p.add(egui::Shape::convex_polygon(vec![pts[0], pts[2], pts[5], pts[6]], fill, Stroke::NONE));
-    p.add(egui::Shape::convex_polygon(vec![pts[2], pts[3], pts[4], pts[5]], fill, Stroke::NONE));
-    let mut outline = pts;
-    outline.push(tip);
-    p.add(egui::Shape::line(outline, Stroke::new(1.0, line)));
-}
-
 /// What the bar's buttons asked for, applied after drawing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Bar {
@@ -1016,6 +894,8 @@ mod tests {
     use filmcraft_engine::Session;
 
     use super::*;
+    use crate::agent_cursors::{Place, Spot, spot_in, spot_pos};
+    use filmcraft_time::Tick;
     use codex_panel::{CodexEvent, CodexLink, CodexModel, CodexRequest};
 
     fn running_app(session: Session) -> (FilmcraftApp, Receiver<CodexRequest>, Sender<CodexEvent>) {
@@ -1211,7 +1091,7 @@ mod tests {
         assert_eq!(requests.try_recv().ok(), Some(CodexRequest::SetModel("cheap".into())), "the user's model comes back");
     }
 
-    /// An edit holds the next request and moves the cursor; a read does neither.
+    /// An edit holds the next request; a read does not.
     #[test]
     fn codex_create_ai_hold_paces_the_next_edit() {
         let (mut app, _requests, events) = running_app(demo());
@@ -1221,8 +1101,6 @@ mod tests {
         observe(&mut app, &ctx, "engine.execute", &json!({"command": "timeline.razor", "params": {"time": 5000}}));
         assert!(hold(&app, 0.0).is_some(), "the next request waits");
         assert!(hold(&app, app.now() + 1.0).is_none(), "but not for long");
-        let cursor = &app.create_ai.run.as_ref().unwrap().cursor;
-        assert_eq!((cursor.label, cursor.target.map(|s| s.time)), ("Cutting", Some(Tick(5000))));
         app.create_ai.hold_until = 0.0;
         observe(&mut app, &ctx, "engine.execute", &json!({"command": "project.inspect"}));
         assert!(hold(&app, 0.0).is_none());
@@ -1240,17 +1118,20 @@ mod tests {
         let mut h = harness(app);
         let ctx = h.ctx.clone();
         let v1 = h.state().session.active_sequence().unwrap().video_tracks[0].id;
-        observe(h.state_mut(), &ctx, "engine.execute", &json!({"command": "timeline.place", "params": {"item": 1, "seconds": 1.0, "track": "V1"}}));
+        let params = json!({"command": "timeline.place", "params": {"item": 1, "seconds": 1.0, "track": "V1"}});
+        crate::agent_cursors::observe(h.state_mut(), &ctx, None, "engine.execute", &params, &json!({"ok": true}));
         for _ in 0..30 {
             h.step();
         }
         let app = h.state();
         let content = app.tl.layout.as_ref().expect("the Timeline is drawn").content;
-        let spot = app.create_ai.run.as_ref().unwrap().cursor.target.unwrap();
+        let view = app.agent_cursors.view(CURSOR).expect("Create with AI's cursor");
+        let Some(Place::Timeline(spot)) = view.place else { panic!("no Timeline place: {:?}", view.place) };
         assert_eq!(spot.track, Some(v1));
+        assert_eq!(view.label, "Placing a clip");
         let goal = spot_pos(app, spot).unwrap();
         assert!(content.contains(goal), "{goal:?} outside {content:?}");
-        let at = app.create_ai.run.as_ref().unwrap().cursor.at.expect("drawn");
+        let at = view.at.expect("drawn");
         assert!(content.expand(1.0).contains(at), "{at:?} outside {content:?}");
         assert_eq!(app.studio.bottom, crate::studio::bottom::Tab::Timeline);
     }
