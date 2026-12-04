@@ -29,6 +29,7 @@ macro_rules! tlf {
     };
 }
 
+pub mod agent_cursors;
 pub mod automation;
 pub mod brand;
 pub mod calc;
@@ -205,6 +206,8 @@ pub struct FilmcraftApp {
     pub codex: codex_panel::CodexPanel,
     /// File › Create with AI ([`create_ai`]).
     pub create_ai: create_ai::CreateAi,
+    /// One cursor per agent working on the project ([`agent_cursors`]).
+    pub agent_cursors: agent_cursors::AgentCursors,
     pub dialog: Option<Dialog>,
     pub file_dialogs: panels::file_dialogs::FileDialogState,
     /// The native file dialog the host is showing ([`Self::pick`]).

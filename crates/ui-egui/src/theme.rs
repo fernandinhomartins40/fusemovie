@@ -163,6 +163,13 @@ pub struct Tokens {
     pub primary_bg: Color32,
     /// Text on `primary_bg`.
     pub primary_text: Color32,
+    /// The agents' cursors in the team: amber, violet, cyan, pink, green.
+    pub agent: [Color32; 5],
+    /// Name text and arrow outline of an agent cursor.
+    pub agent_ink: Color32,
+    /// The light balloon under an agent cursor's name, and its text.
+    pub agent_bubble: Color32,
+    pub agent_bubble_text: Color32,
     pub radius: f32,
     pub radius_sm: f32,
     pub gap: f32,
@@ -263,6 +270,10 @@ impl Tokens {
             card_border: Color32::from_rgb(0x30, 0x30, 0x30),
             primary_bg: Color32::from_rgb(0x2f, 0x6b, 0xdf),
             primary_text: Color32::WHITE,
+            agent: [Color32::from_rgb(0xe0, 0x8a, 0x00), Color32::from_rgb(0x7c, 0x4d, 0xe0), Color32::from_rgb(0x0e, 0x9e, 0xb8), Color32::from_rgb(0xdb, 0x2f, 0x7f), Color32::from_rgb(0x2a, 0x9d, 0x4a)],
+            agent_ink: Color32::WHITE,
+            agent_bubble: Color32::from_rgb(0xf6, 0xf6, 0xf4),
+            agent_bubble_text: Color32::from_rgb(0x22, 0x22, 0x22),
             radius: 0.0,
             radius_sm: 4.0,
             gap: 4.0,

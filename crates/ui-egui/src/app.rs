@@ -44,6 +44,7 @@ impl FilmcraftApp {
             hooks: HostHooks::default(),
             codex: Default::default(),
             create_ai: Default::default(),
+            agent_cursors: Default::default(),
             // Unsaved changes left by a session that died are offered first thing.
             dialog: recovery.then_some(Dialog::Recovery),
             file_dialogs: Default::default(),

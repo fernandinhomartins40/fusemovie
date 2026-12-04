@@ -12,6 +12,16 @@ impl FilmcraftApp {
         ctx.request_repaint();
     }
 
+    /// A command ran and was accepted (`reply` is what it answered): Create with AI paces the next
+    /// one and the agent's cursor goes where the effect is. Failed commands change nothing.
+    fn after_command(&mut self, ctx: &egui::Context, req: &ControlRequest, reply: &serde_json::Value) {
+        if reply.get("ok") != Some(&serde_json::Value::Bool(true)) {
+            return;
+        }
+        crate::create_ai::observe(self, ctx, &req.method, &req.params);
+        crate::agent_cursors::observe(self, ctx, req.agent.as_deref(), &req.method, &req.params, reply);
+    }
+
     /// Drain queued control requests without blocking: UI requests wait for a layout pass with a 3 s deadline (except screenshots), non-UI requests run now,
     /// and hidden windows are raised and repainted.
     pub(super) fn drain_control(&mut self, ctx: &egui::Context) {
@@ -42,10 +52,10 @@ impl FilmcraftApp {
                 ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
                 continue;
             }
-            crate::create_ai::observe(self, ctx, &req.method, &req.params);
             let reply = req.reply.clone();
             match control::handle(self, ctx, &req) {
                 control::Outcome::Done(v) => {
+                    self.after_command(ctx, &req, &v);
                     let _ = reply.send(v);
                 }
                 control::Outcome::Retry(msg) => {
@@ -87,6 +97,7 @@ impl FilmcraftApp {
             let reply = req.reply.clone();
             match control::handle(self, ctx, &req) {
                 control::Outcome::Done(v) => {
+                    self.after_command(ctx, &req, &v);
                     let _ = reply.send(v);
                 }
                 control::Outcome::Retry(msg) => {
@@ -97,7 +108,10 @@ impl FilmcraftApp {
                         let _ = reply.send(json!({"ok": false, "error": msg}));
                     }
                 }
-                control::Outcome::AfterInput => self.input_waiters.push(reply),
+                control::Outcome::AfterInput => {
+                    self.after_command(ctx, &req, &json!({"ok": true}));
+                    self.input_waiters.push(reply);
+                }
                 control::Outcome::Screenshot { path, crop } => capture::admit(self, ctx, path, crop, reply),
             }
             if changes_layout {
