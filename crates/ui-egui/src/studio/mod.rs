@@ -25,6 +25,9 @@ pub mod mode_bar;
 pub(crate) mod new_doc;
 pub mod right;
 pub mod style;
+pub(crate) mod team_screen;
+#[cfg(test)]
+mod team_tests;
 pub mod tools;
 pub mod top_bar;
 
@@ -84,6 +87,8 @@ pub struct StudioState {
     /// The tool list under the tool button is open.
     pub tools_open: bool,
     pub search: top_bar::Search,
+    /// "Create with the team": the form and the run's column.
+    pub team: team_screen::TeamUi,
 }
 
 impl Default for StudioState {
@@ -98,6 +103,7 @@ impl Default for StudioState {
             codex_w: None,
             tools_open: false,
             search: Default::default(),
+            team: Default::default(),
         }
     }
 }
@@ -149,7 +155,8 @@ pub fn frame(app: &mut FilmcraftApp, ui: &mut egui::Ui, full: Rect) {
     let t = app.tokens;
     ui.painter().rect_filled(full, 0.0, t.canvas);
     let compact = style::compact(&ctx);
-    let codex = crate::codex_panel::is_open(app).then(|| app.studio.codex_w.unwrap_or(style::Sizes::new(compact).codex));
+    let team = team_screen::active(app);
+    let codex = (crate::codex_panel::is_open(app) || team).then(|| app.studio.codex_w.unwrap_or(style::Sizes::new(compact).codex));
     let r = regions(full, compact, codex, app.studio.strip_frac);
     if home_wanted(app) {
         top_bar::show(app, ui, r.top);
@@ -171,7 +178,11 @@ pub fn frame(app: &mut FilmcraftApp, ui: &mut egui::Ui, full: Rect) {
     right::panel(app, ui, r.right);
     right::rail(app, ui, r.rail);
     if let Some(c) = r.codex {
-        codex_column(app, ui, c);
+        if team {
+            team_screen::column(app, ui, c);
+        } else {
+            codex_column(app, ui, c);
+        }
     }
     bottom::props(app, ui, r.props);
     bottom::strip(app, ui, r.strip, full.height());
@@ -182,7 +193,7 @@ pub fn frame(app: &mut FilmcraftApp, ui: &mut egui::Ui, full: Rect) {
 
 /// Home instead of the editor: the Home button (Import) or an empty project.
 fn home_wanted(app: &FilmcraftApp) -> bool {
-    app.ui.mode == state::Mode::Import || (app.session.state.active_sequence.is_none() && app.session.project.items.is_empty())
+    app.ui.mode == state::Mode::Import || app.studio.team.form.is_some() || (app.session.state.active_sequence.is_none() && app.session.project.items.is_empty())
 }
 
 /// A press in a region gives its panel the keyboard focus, as a click in a docked panel does:

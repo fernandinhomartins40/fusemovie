@@ -25,7 +25,7 @@ enum Act {
     NewProject,
     Open,
     Settings,
-    CreateAi,
+    CreateTeam,
     Format(usize),
     Recent(String),
     Drop(Vec<String>),
@@ -34,6 +34,10 @@ enum Act {
 /// Home, or the New project page while it is open.
 pub(crate) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
     let t = app.tokens;
+    if app.studio.team.form.is_some() {
+        super::team_screen::show_form(app, ui);
+        return;
+    }
     if super::new_doc::is_open(ui.ctx()) {
         super::new_doc::show(app, ui);
         return;
@@ -75,7 +79,10 @@ fn run(app: &mut FilmcraftApp, ctx: &egui::Context, act: Act) {
         }
         Act::Open => crate::menus::invoke(app, ctx, "file.open", json!({})).map(|_| ()),
         Act::Settings => crate::menus::invoke(app, ctx, "app.settings", json!({})).map(|_| ()),
-        Act::CreateAi => crate::menus::invoke(app, ctx, crate::create_ai::COMMAND, json!({})).map(|_| ()),
+        Act::CreateTeam => {
+            super::team_screen::open(app);
+            Ok(())
+        }
         Act::Format(i) => super::new_doc::create(app, ctx, &super::new_doc::Draft::for_format(i, 0)),
         Act::Recent(path) => crate::menus::invoke(app, ctx, "file.open", json!({"path": path})).map(|v| {
             // with unsaved changes Save / Don't Save / Cancel is asked first and Home stays
@@ -140,7 +147,7 @@ fn rail_item(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, (id, icon, l
     if enabled { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp }
 }
 
-/// Product name, then Home (selected), New project, Open project, Create with AI;
+/// Product name, then Home (selected), New project, Open project, Create with the team;
 /// Settings at the foot.
 fn render_rail(app: &mut FilmcraftApp, ui: &mut egui::Ui, rail: Rect, act: &mut Option<Act>) {
     let t = app.tokens;
@@ -156,8 +163,8 @@ fn render_rail(app: &mut FilmcraftApp, ui: &mut egui::Ui, rail: Rect, act: &mut 
         *act = Some(Act::Open);
     }
     let ai = row(top + 126.0);
-    if rail_item(app, ui, ai, ("createAi", Icon::Sparkle, tl!("Create with AI")), false, true).clicked() {
-        *act = Some(Act::CreateAi);
+    if rail_item(app, ui, ai, ("createTeam", Icon::Sparkle, tl!("Create with the team")), false, true).clicked() {
+        *act = Some(Act::CreateTeam);
     }
     let foot = rail.bottom() - 50.0;
     if foot > ai.bottom() + 16.0 {
