@@ -39,7 +39,7 @@ image into the project as media by itself, so never import it again; place it on
 Answer in the user's language, briefly.";
 
 /// `name` next to this executable (the installer puts `filmcraft-cli` and the bundled `codex` there).
-fn sibling(name: &str) -> Option<PathBuf> {
+pub fn sibling(name: &str) -> Option<PathBuf> {
     let exe = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     let path = std::env::current_exe().ok()?.parent()?.join(exe);
     path.is_file().then_some(path)

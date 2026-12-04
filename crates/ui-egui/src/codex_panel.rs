@@ -780,7 +780,7 @@ fn card(t: &Tokens) -> Frame {
 
 fn conversation(ui: &mut Ui, t: &Tokens, p: &CodexPanel, acts: &mut Vec<Act>) {
     if p.link.is_some() && p.account == Some(None) {
-        sign_in_card(ui, t, p.signing_in, acts);
+        sign_in_card(ui, t, p.provider, p.signing_in, acts);
     } else if p.entries.is_empty() {
         let hint = match p.provider {
             Provider::Codex => tl!("Ask Codex to edit the open sequence: cut, trim, add titles, captions, effects or transitions, or generate an image."),
@@ -849,18 +849,30 @@ fn account_buttons(ui: &mut Ui, p: &CodexPanel, acts: &mut Vec<Act>) {
 }
 
 /// Signed out: what Codex needs and the button that opens ChatGPT's sign-in in the browser.
-fn sign_in_card(ui: &mut Ui, t: &Tokens, signing_in: bool, acts: &mut Vec<Act>) {
+/// The sign-in button's text, for `provider`.
+fn sign_in_label(provider: Provider) -> &'static str {
+    match provider {
+        Provider::Codex => tl!("Sign in with ChatGPT"),
+        Provider::Claude => tl!("Sign in with Claude"),
+    }
+}
+
+fn sign_in_card(ui: &mut Ui, t: &Tokens, provider: Provider, signing_in: bool, acts: &mut Vec<Act>) {
     card(t).stroke(Stroke::new(1.0, t.accent)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.vertical(|ui| {
-            ui.add(egui::Label::new(RichText::new(tl!("Sign in with your ChatGPT account to use Codex.")).color(t.text)).wrap());
+            let why = match provider {
+                Provider::Codex => tl!("Sign in with your ChatGPT account to use Codex."),
+                Provider::Claude => tl!("Sign in with your Claude account to use Claude Code. A window opens; sign in there, in the browser."),
+            };
+            ui.add(egui::Label::new(RichText::new(why).color(t.text)).wrap());
             ui.add_space(6.0);
             if signing_in {
                 ui.horizontal(|ui| {
                     ui.add(egui::Spinner::new().size(14.0).color(t.accent));
                     ui.label(RichText::new(tl!("Opening the browser…")).color(t.text_dim));
                 });
-            } else if ui.add(egui::Button::new(RichText::new(tl!("Sign in with ChatGPT")).color(Color32::WHITE)).fill(t.accent)).clicked() {
+            } else if ui.add(egui::Button::new(RichText::new(sign_in_label(provider)).color(Color32::WHITE)).fill(t.accent)).clicked() {
                 acts.push(Act::Request(CodexRequest::SignIn));
             }
         });
@@ -946,7 +958,7 @@ fn footer(ui: &mut Ui, t: &Tokens, p: &CodexPanel, acts: &mut Vec<Act>) {
                     acts.push(Act::Start);
                 }
             } else if p.account == Some(None) && !p.signing_in {
-                if ui.small_button(tl!("Sign in with ChatGPT")).clicked() {
+                if ui.small_button(sign_in_label(p.provider)).clicked() {
                     acts.push(Act::Request(CodexRequest::SignIn));
                 }
             } else if matches!(p.account, Some(Some(_))) && !p.models.is_empty() {

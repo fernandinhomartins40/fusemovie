@@ -11,6 +11,9 @@
   <?ifndef HasCodex ?>
   <?define HasCodex=0 ?>
   <?endif?>
+  <?ifndef HasClaude ?>
+  <?define HasClaude=0 ?>
+  <?endif?>
   <?ifndef HasCraftFontLicences ?>
   <?define HasCraftFontLicences=0 ?>
   <?endif?>
@@ -98,6 +101,10 @@
       <?if $(var.HasCodex) = 1 ?>
       <!-- Window > Codex: the OpenAI Codex CLI (Apache-2.0) and its helpers, staged by package.ps1 -CodexDir. -->
       <Files Include="$(var.BinDir)\codex\*.exe" />
+      <?endif?>
+      <?if $(var.HasClaude) = 1 ?>
+      <!-- The Claude provider: Anthropic's Claude Code CLI, staged by package.ps1 -ClaudeDir. -->
+      <Files Include="$(var.BinDir)\claude\claude.exe" />
       <?endif?>
     </ComponentGroup>
   </Fragment>

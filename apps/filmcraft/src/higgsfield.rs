@@ -43,7 +43,7 @@ pub fn service(ctx: egui::Context) -> HiggsfieldFn {
 fn run(args: &[&str], limit: Duration) -> Result<(bool, String), String> {
     let cli = claude::find_claude().ok_or(claude::NOT_FOUND)?;
     let mut cmd = Command::new(&cli);
-    cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    claude::own_env(&mut cmd).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;

@@ -70,6 +70,22 @@ jobs:
           Get-ChildItem $dir | Format-Table Name, Length
           "FILMCRAFT_CODEX_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      # The Claude provider runs claude.exe; the installer puts it next to the app.
+      - name: Fetch Claude Code
+        run: |
+          $pkg = Join-Path $env:RUNNER_TEMP 'claude-pkg'
+          New-Item -ItemType Directory -Force $pkg | Out-Null
+          npm pack '@anthropic-ai/claude-code-win32-x64' --pack-destination $pkg
+          $tgz = Get-ChildItem $pkg -Filter *.tgz | Select-Object -First 1
+          if (-not $tgz) { throw "Claude Code package not downloaded" }
+          tar -xzf $tgz.FullName -C $pkg
+          $exe = Get-ChildItem $pkg -Recurse -Filter claude.exe | Select-Object -First 1
+          if (-not $exe) { throw "claude.exe not found in the Claude Code package" }
+          $dir = Join-Path $env:RUNNER_TEMP 'claude'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item $exe.FullName $dir
+          "FILMCRAFT_CLAUDE_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Build and package
         run: pwsh packaging/windows/package.ps1 -Arch x64
 

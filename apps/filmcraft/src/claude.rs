@@ -1,11 +1,12 @@
-//! Window › Codex with Claude chosen as the provider: runs the Claude Code CLI the user installed
-//! and signed in to (`claude -p` with JSON streamed both ways), with this window as the MCP server
+//! Window › Codex with Claude chosen as the provider: runs the Claude Code CLI installed with the
+//! app (`claude -p` with JSON streamed both ways), with this window as the MCP server
 //! `fusemovie` (`filmcraft-cli mcp --bridge … --agent …`). It speaks the same [`CodexLink`] as
 //! [`crate::codex`], so the chat and Create with AI work with either provider.
 //!
-//! The app never signs in for the user and never reads Claude's credentials: signing in happens in
-//! Claude Code itself (`claude` in a terminal). `ANTHROPIC_API_KEY`, when the user set it, reaches
-//! the process like any other inherited variable. The control token reaches the bridge through
+//! Like Codex, Claude Code runs with its own folder ([`home`]: sign-in, sessions, the Higgsfield
+//! server), apart from the user's own Claude Code. Sign in opens Claude Code's own `auth login` in a
+//! console window; the app only checks that its sign-in file exists, never reads it, and keeps
+//! keys and tokens from the user's environment out of the process. The control token reaches the bridge through
 //! the environment only ([`TOKEN_VAR`]): the MCP config names it as `${FILMCRAFT_CONTROL_TOKEN}`,
 //! which Claude Code expands, so it is never in an argument, a file or a log.
 //!
@@ -22,6 +23,9 @@ use serde_json::{Value, json};
 
 use crate::codex::TOKEN_VAR;
 
+/// The account the panel shows once signed in (Claude Code does not say who, without reading its file).
+const ACCOUNT: &str = "Claude";
+
 /// The MCP server name Claude sees (its tools read `mcp__fusemovie__tool`).
 const SERVER: &str = "fusemovie";
 /// The team agent id the chat's requests carry (`--agent`).
@@ -36,7 +40,10 @@ const DEFAULT_MODEL: &str = "sonnet";
 /// The error when [`find_claude`] finds nothing.
 pub const NOT_FOUND: &str = "Claude Code not found: install it from code.claude.com, or set FILMCRAFT_CLAUDE";
 /// Claude Code answered that nobody is signed in.
-pub const SIGN_IN: &str = "Claude Code is not signed in. Open a terminal, run claude and sign in, then send your message again.";
+pub const SIGN_IN: &str = "Claude Code is not signed in: click Sign in with Claude, then send your message again.";
+/// Where there is no sign-in window (not Windows).
+#[cfg_attr(windows, allow(dead_code))]
+const SIGN_IN_TERMINAL: &str = "Claude Code is not signed in. Open a terminal, run claude and sign in, then send your message again.";
 /// Claude Code ended in the middle of a turn without saying why.
 const STOPPED: &str = "Claude Code stopped.";
 /// The editor's MCP server did not start inside Claude Code.
@@ -56,14 +63,65 @@ A `Reference file:` line gives the path of a file the user attached: look at ima
 read scripts or subtitles the same way; import a file only when asked. \
 You cannot generate images here. Answer in the user's language, briefly.";
 
-/// The Claude Code CLI: `FILMCRAFT_CLAUDE`, else `PATH` (the native installer's `claude.exe`
-/// first, then npm's `claude.cmd` shim on Windows).
+/// The Claude Code CLI: `FILMCRAFT_CLAUDE`, else the copy installed with the app, else `PATH`
+/// (the native installer's `claude.exe` first, then npm's `claude.cmd` shim on Windows).
 pub fn find_claude() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("FILMCRAFT_CLAUDE").filter(|p| !p.is_empty()) {
         return Some(PathBuf::from(path));
     }
-    crate::codex::on_path(if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] })
+    crate::codex::sibling("claude").or_else(|| crate::codex::on_path(if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] }))
 }
+
+/// Claude Code's folder for this app (`CLAUDE_CONFIG_DIR`): `%APPDATA%\<brand>\claude-home`.
+pub fn home() -> Option<PathBuf> {
+    crate::codex::base_dir().map(|d| d.join("claude-home"))
+}
+
+/// Variables that would sign Claude Code in elsewhere or bill another account.
+const FOREIGN: [&str; 6] =
+    ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CONFIG_DIR"];
+
+/// Gives `cmd` this app's Claude Code folder and none of the user's keys or tokens.
+pub fn own_env(cmd: &mut Command) -> &mut Command {
+    for var in FOREIGN {
+        cmd.env_remove(var);
+    }
+    if let Some(home) = home() {
+        cmd.env("CLAUDE_CONFIG_DIR", home);
+    }
+    cmd
+}
+
+/// Whether Claude Code is signed in, in `home`: its sign-in file exists (never read here). Only
+/// Windows and Linux keep it in a file; elsewhere the first message tells.
+fn signed_in(home: Option<&Path>) -> bool {
+    !cfg!(windows) || home.is_some_and(|h| h.join(".credentials.json").is_file())
+}
+
+/// Opens Claude Code's own sign-in (`claude auth login`) in a console window: the browser and the
+/// account are Claude Code's business, the app only waits for its sign-in file.
+#[cfg(windows)]
+fn open_sign_in(claude: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt as _;
+    if let Some(home) = home() {
+        std::fs::create_dir_all(&home).map_err(|e| format!("could not create {}: {e}", home.display()))?;
+    }
+    // The path goes in the environment: no quoting to break. `pause` keeps a failure readable.
+    let script = format!("$Host.UI.RawUI.WindowTitle = '{APP_NAME}: Claude'; & $env:FUSEMOVIE_CLAUDE auth login --claudeai; if ($LASTEXITCODE) {{ pause }}");
+    let mut cmd = Command::new("powershell.exe");
+    own_env(&mut cmd).env("FUSEMOVIE_CLAUDE", claude).args(["-NoProfile", "-Command", &script]);
+    // CREATE_NEW_CONSOLE: a window of its own, visible, so the user sees the sign-in.
+    cmd.creation_flags(0x0000_0010);
+    cmd.spawn().map(drop).map_err(|e| format!("could not open the Claude sign-in: {e}"))
+}
+
+#[cfg(not(windows))]
+fn open_sign_in(_claude: &Path) -> Result<(), String> {
+    Err(SIGN_IN_TERMINAL.into())
+}
+
+/// How long the app waits for the sign-in file after opening the sign-in.
+const SIGN_IN_WAIT: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// How one Claude Code process runs. The chat uses [`Options::chat`]; team agents add servers and
 /// tools (the Shots agent adds the user-scope Higgsfield server, without `strict`).
@@ -327,7 +385,7 @@ impl Driver {
         let options = Options { agent: &self.agent, tools, strict: !shots, ..Options::chat(Some(&self.model), self.session.as_deref()) };
         self.spends = 0;
         let mut cmd = Command::new(&self.claude);
-        cmd.args(args(&self.cli, self.port, &options))
+        own_env(&mut cmd).args(args(&self.cli, self.port, &options))
             .current_dir(&self.cwd)
             .env(TOKEN_VAR, &self.token)
             .stdin(Stdio::piped())
@@ -399,9 +457,24 @@ impl Driver {
 
     fn ui(&mut self, request: CodexRequest) {
         match request {
-            // Signing in is Claude Code's own business, in a terminal.
-            CodexRequest::SignIn => self.emit(CodexEvent::Error(SIGN_IN.into())),
-            CodexRequest::SignOut => {}
+            CodexRequest::SignIn => self.sign_in(),
+            CodexRequest::SignOut => {
+                self.stop_process();
+                self.finish();
+                let (claude, events, ctx) = (self.claude.clone(), self.events.clone(), self.ctx.clone());
+                std::thread::spawn(move || {
+                    let mut cmd = Command::new(&claude);
+                    own_env(&mut cmd).args(["auth", "logout"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+                    #[cfg(windows)]
+                    {
+                        use std::os::windows::process::CommandExt as _;
+                        cmd.creation_flags(0x0800_0000);
+                    }
+                    let _ = cmd.status();
+                    let _ = events.send(CodexEvent::Account(signed_in(home().as_deref()).then(|| ACCOUNT.into())));
+                    ctx.request_repaint();
+                });
+            }
             CodexRequest::Send { text, files } => self.send(&text, &files),
             CodexRequest::Stop => {
                 self.stop_process();
@@ -427,6 +500,30 @@ impl Driver {
         }
     }
 
+    /// Opens the sign-in window, then reports the account once Claude Code wrote its sign-in.
+    fn sign_in(&mut self) {
+        if let Err(e) = open_sign_in(&self.claude) {
+            self.emit(CodexEvent::Error(e));
+            self.emit(CodexEvent::Account(None));
+            return;
+        }
+        let (events, ctx) = (self.events.clone(), self.ctx.clone());
+        std::thread::spawn(move || {
+            let start = std::time::Instant::now();
+            let home = home();
+            while !signed_in(home.as_deref()) {
+                if start.elapsed() > SIGN_IN_WAIT {
+                    let _ = events.send(CodexEvent::Account(None));
+                    ctx.request_repaint();
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_secs(2));
+            }
+            let _ = events.send(CodexEvent::Account(Some(ACCOUNT.into())));
+            ctx.request_repaint();
+        });
+    }
+
     fn line(&mut self, v: &Value) {
         let line = read_line(v);
         if line.session.is_some() {
@@ -447,6 +544,8 @@ impl Driver {
                     continue;
                 }
                 self.told_sign_in = true;
+                // The panel shows its Sign in card again.
+                self.emit(CodexEvent::Account(None));
             }
             self.emit(event);
         }
@@ -464,8 +563,7 @@ pub fn start(claude: &Path, port: u16, token: &str, cwd: &Path, agent: &str, ctx
     let (in_tx, in_rx) = channel::<Input>();
     let (ui_tx, ui_rx) = channel::<CodexRequest>();
     let (ev_tx, ev_rx) = channel::<CodexEvent>();
-    // Nobody to sign in from here: the chat is ready, and a missing sign-in shows on the first message.
-    let _ = ev_tx.send(CodexEvent::Account(Some("Claude Code".into())));
+    let _ = ev_tx.send(CodexEvent::Account(signed_in(home().as_deref()).then(|| ACCOUNT.into())));
     let _ = ev_tx.send(CodexEvent::Models { models: models(), current: Some(DEFAULT_MODEL.into()) });
     let forward = in_tx.clone();
     std::thread::spawn(move || {
@@ -523,6 +621,34 @@ mod tests {
 
     fn read(fixture: &str) -> Vec<Line> {
         fixture.lines().filter(|l| !l.trim().is_empty()).map(|l| read_line(&serde_json::from_str(l).unwrap())).collect()
+    }
+
+    #[test]
+    fn claude_runs_with_the_apps_folder_and_none_of_the_users_keys() {
+        let mut cmd = Command::new("claude");
+        own_env(&mut cmd);
+        let envs: Vec<_> = cmd.get_envs().map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|v| v.to_owned()))).collect();
+        for var in ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL"] {
+            assert!(envs.iter().any(|(k, v)| k == var && v.is_none()), "{var} is removed");
+        }
+        if let Some(home) = home() {
+            assert!(envs.iter().any(|(k, v)| k == "CLAUDE_CONFIG_DIR" && v.as_deref() == Some(home.as_os_str())));
+            assert!(home.ends_with("claude-home"));
+        }
+    }
+
+    #[test]
+    fn signed_in_means_claude_codes_file_exists() {
+        let dir = std::env::temp_dir().join(format!("fusemovie-claude-home-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        if cfg!(windows) {
+            assert!(!signed_in(Some(&dir)));
+            assert!(!signed_in(None));
+        }
+        std::fs::write(dir.join(".credentials.json"), "{}").unwrap();
+        assert!(signed_in(Some(&dir)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

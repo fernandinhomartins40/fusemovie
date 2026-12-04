@@ -3940,3 +3940,6 @@ team.role	Reviewer	Revisor
 	Generated shots per run	Tomadas geradas por corrida
 	shots	tomadas
 	Stopped the Shots agent: it tried a second Higgsfield generation that was not confirmed.	O agente Tomadas foi parado: tentou uma segunda geração no Higgsfield que não foi confirmada.
+	Sign in with Claude	Entrar com o Claude
+	Sign in with your Claude account to use Claude Code. A window opens; sign in there, in the browser.	Entre com a sua conta Claude para usar o Claude Code. Abre uma janela; entre por ela, no navegador.
+	Claude Code is not signed in: click Sign in with Claude, then send your message again.	O Claude Code está sem login: clique em Entrar com o Claude e depois envie a mensagem de novo.

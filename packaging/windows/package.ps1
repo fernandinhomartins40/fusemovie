@@ -27,7 +27,10 @@ param(
   # A folder holding the OpenAI Codex CLI for Window > Codex (codex.exe and its codex-*.exe
   # helpers, from https://github.com/openai/codex/releases). Without it, Window > Codex uses a
   # Codex found on PATH.
-  [string] $CodexDir = $env:FILMCRAFT_CODEX_DIR
+  [string] $CodexDir = $env:FILMCRAFT_CODEX_DIR,
+  # A folder holding Claude Code's claude.exe (npm @anthropic-ai/claude-code-win32-x64), for the
+  # Claude provider. Without it, the app uses a Claude Code found on PATH.
+  [string] $ClaudeDir = $env:FILMCRAFT_CLAUDE_DIR
 )
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -110,6 +113,17 @@ if ($CodexDir) {
   Write-Output "bundling Codex: $((Get-ChildItem $CodexStage).Name -join ', ')"
 }
 
+# The Claude provider: claude.exe next to filmcraft.exe, where the app looks first (apps/filmcraft/src/claude.rs).
+$HasClaude = 0
+if ($ClaudeDir) {
+  if (-not (Test-Path (Join-Path $ClaudeDir 'claude.exe'))) { throw "-ClaudeDir has no claude.exe: $ClaudeDir" }
+  $ClaudeStage = Join-Path $Stage 'claude'
+  New-Item -ItemType Directory -Force -Path $ClaudeStage | Out-Null
+  Copy-Item (Join-Path $ClaudeDir 'claude.exe') $ClaudeStage
+  $HasClaude = 1
+  Write-Output "bundling Claude Code"
+}
+
 # ---- font notices for the MSI ------------------------------------------------------------------
 # The portable ZIP already carries these notices; stage the complete files before MSI creation too.
 $Docs = Join-Path $Stage 'font-licences'
@@ -172,7 +186,7 @@ Invoke-Native 'wix build' {
     -culture en-US -loc (Join-Path $PSScriptRoot 'filmcraft.en-us.wxl') `
     -d "ProductName=$($Brand['NAME'])" -d "Company=$($Brand['COMPANY'])" -d "Version=$MsiVersion" -d "DisplayVersion=$Version" -d "BinDir=$Stage" -d "IconPath=$(Join-Path $Root 'assets\app-icon\filmcraft.ico')" `
     -d "BannerBmp=$Banner" -d "DialogBmp=$Dialog" `
-    -d "DocsDir=$Docs" -d "HasCraftFontLicences=$HasCraftFontLicences" -d "HasCodex=$HasCodex" `
+    -d "DocsDir=$Docs" -d "HasCraftFontLicences=$HasCraftFontLicences" -d "HasCodex=$HasCodex" -d "HasClaude=$HasClaude" `
     -o $Msi
 }
 Invoke-Native 'MSI shortcut icon validation (ICE50)' {
@@ -191,6 +205,7 @@ Remove-Item -Recurse -Force $Portable -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $Portable | Out-Null
 Copy-Item (Join-Path $Stage '*.exe') $Portable
 if ($HasCodex) { Copy-Item (Join-Path $Stage 'codex\*.exe') $Portable }
+if ($HasClaude) { Copy-Item (Join-Path $Stage 'claude\claude.exe') $Portable }
 # No README.md: it is the repository's (upstream-branded) readme, not end-user documentation.
 foreach ($f in 'LICENSE','LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'ATTRIBUTION.md') {
   $p = Join-Path $Root $f

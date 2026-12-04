@@ -174,3 +174,21 @@ buraco). **Limite:** o Claude Code pode já ter começado a chamada quando a lin
 trava corta o resto do turno, mas não garante que a segunda chamada não saiu. Escolhida por ser a
 mais simples sem conhecer os nomes reais; trocar por uma lista exata depois da primeira geração
 real.
+
+## 2026-12-04 · Claude Code no instalador, com login pelo app (decisão do dono)
+
+O dono esclareceu que o Fusemovie **não será vendido**: é um projeto pessoal, distribuído a amigos.
+Com isso, as pendências comerciais acima (Anthropic, OpenAI, Higgsfield) deixam de bloquear.
+
+- O instalador e o zip portátil levam o `claude.exe` do pacote oficial
+  `@anthropic-ai/claude-code-win32-x64` (o mesmo binário que a extensão do VS Code usa), ao lado do
+  app, como o `codex.exe`. Licença do pacote: proprietária da Anthropic (`LICENSE.md` do pacote),
+  fora da lista de licenças da casa; entra por decisão do dono, para uso pessoal.
+- Como o Codex, o Claude Code roda com uma pasta própria do app
+  (`CLAUDE_CONFIG_DIR=%APPDATA%\Fusemovie\claude-home`): login, conversas e o servidor Higgsfield
+  ficam separados do Claude Code do usuário. `ANTHROPIC_API_KEY`, tokens e `ANTHROPIC_BASE_URL`
+  do ambiente não chegam ao processo.
+- **Entrar com o Claude** abre uma janela do PowerShell com o login oficial do próprio Claude Code
+  (`claude auth login --claudeai`); o navegador e a conta são do Claude Code. O app só confere se o
+  arquivo de login (`.credentials.json`) existe, nunca o lê, e espera até 10 minutos. **Sair** roda
+  `claude auth logout`.
