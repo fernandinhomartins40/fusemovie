@@ -70,10 +70,15 @@ fn toml_str(s: &str) -> String {
     Value::String(s.to_owned()).to_string()
 }
 
-/// The `codex app-server` arguments that register this window as the `fusemovie` MCP server.
+/// The `codex app-server` arguments that register this window as the `fusemovie` MCP server, its
+/// requests tagged with team agent `agent` (`--agent`) when given.
 /// The token is never among them: it goes through the environment ([`TOKEN_VAR`]).
-fn server_args(cli: &Path, port: u16) -> Vec<String> {
-    let args = json!(["mcp", "--bridge", format!("127.0.0.1:{port}")]);
+fn server_args(cli: &Path, port: u16, agent: Option<&str>) -> Vec<String> {
+    let mut args = vec!["mcp".to_string(), "--bridge".to_string(), format!("127.0.0.1:{port}")];
+    if let Some(agent) = agent {
+        args.extend(["--agent".to_string(), agent.to_string()]);
+    }
+    let args = json!(args);
     let config = [
         format!("mcp_servers.{SERVER}.command={}", toml_str(&cli.to_string_lossy())),
         format!("mcp_servers.{SERVER}.args={args}"),
@@ -175,11 +180,11 @@ fn is_limit(error: &Value) -> bool {
 pub const NOT_FOUND: &str = "Codex CLI not found: install it (npm install -g @openai/codex) or set FILMCRAFT_CODEX";
 
 /// Start `codex` for a control server on `port` with `token`, working in `cwd`, with its sign-in
-/// and history in `home`.
-pub fn start(codex: &Path, port: u16, token: &str, cwd: &Path, home: &Path, ctx: egui::Context) -> Result<CodexLink, String> {
+/// and history in `home`; a team agent's requests are tagged `agent`.
+pub fn start(codex: &Path, port: u16, token: &str, cwd: &Path, home: &Path, agent: Option<&str>, ctx: egui::Context) -> Result<CodexLink, String> {
     let cli = find_cli().ok_or("filmcraft-cli was not found next to the app")?;
     let mut cmd = Command::new(codex);
-    cmd.args(server_args(&cli, port))
+    cmd.args(server_args(&cli, port, agent))
         .current_dir(cwd)
         .env(TOKEN_VAR, token)
         .env("CODEX_HOME", home)
@@ -674,7 +679,7 @@ mod tests {
     #[test]
     fn codex_server_args_register_the_bridge_pre_approved_without_the_token() {
         let cli = r#"C:\Program Files\Fuse "Movie"\filmcraft-cli.exe"#;
-        let args = server_args(Path::new(cli), 4567);
+        let args = server_args(Path::new(cli), 4567, None);
         assert_eq!(args.first().map(String::as_str), Some("app-server"));
         let command = args.iter().find_map(|a| a.strip_prefix("mcp_servers.fusemovie.command=")).unwrap_or_default();
         assert_eq!(serde_json::from_str::<String>(command).unwrap_or_default(), cli);
@@ -692,6 +697,9 @@ mod tests {
         // The credential only ever travels in the environment.
         let token = generate_token().unwrap();
         assert!(!args.iter().any(|a| a.contains(&token)));
+        // a team agent's server tags its requests
+        let agent = server_args(Path::new(cli), 4567, Some("montador"));
+        assert!(agent.iter().any(|a| a == r#"mcp_servers.fusemovie.args=["mcp","--bridge","127.0.0.1:4567","--agent","montador"]"#));
     }
 
     #[test]

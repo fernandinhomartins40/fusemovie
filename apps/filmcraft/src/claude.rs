@@ -259,6 +259,8 @@ fn kill(child: &mut Child) {
 }
 
 struct Driver {
+    /// The `--agent` id its requests carry.
+    agent: String,
     claude: PathBuf,
     cli: PathBuf,
     port: u16,
@@ -293,7 +295,7 @@ impl Driver {
     }
 
     fn spawn(&mut self) -> Result<(), String> {
-        let options = Options::chat(Some(&self.model), self.session.as_deref());
+        let options = Options { agent: &self.agent, ..Options::chat(Some(&self.model), self.session.as_deref()) };
         let mut cmd = Command::new(&self.claude);
         cmd.args(args(&self.cli, self.port, &options))
             .current_dir(&self.cwd)
@@ -417,9 +419,10 @@ impl Driver {
     }
 }
 
-/// Start the Claude backend for a control server on `port` with `token`, working in `cwd`. The
-/// process itself starts with the first message.
-pub fn start(claude: &Path, port: u16, token: &str, cwd: &Path, ctx: egui::Context) -> Result<CodexLink, String> {
+/// Start the Claude backend for a control server on `port` with `token`, working in `cwd`, its
+/// requests tagged `agent` ([`CHAT_AGENT`] for the chat). The process itself starts with the first
+/// message, and ends when the link is dropped.
+pub fn start(claude: &Path, port: u16, token: &str, cwd: &Path, agent: &str, ctx: egui::Context) -> Result<CodexLink, String> {
     let cli = crate::codex::find_cli().ok_or("filmcraft-cli was not found next to the app")?;
     let (in_tx, in_rx) = channel::<Input>();
     let (ui_tx, ui_rx) = channel::<CodexRequest>();
@@ -437,6 +440,7 @@ pub fn start(claude: &Path, port: u16, token: &str, cwd: &Path, ctx: egui::Conte
         let _ = forward.send(Input::Closed);
     });
     let mut driver = Driver {
+        agent: agent.to_owned(),
         claude: claude.to_path_buf(),
         cli,
         port,

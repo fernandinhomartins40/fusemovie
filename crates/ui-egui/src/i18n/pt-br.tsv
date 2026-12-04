@@ -3835,3 +3835,48 @@ studio.rail	Panels	Painéis
 	Scrolling	Rolando
 	Checking the frame	Conferindo o quadro
 	Thinking	Pensando
+team.role	Director	Diretor
+team.role	Editor	Montador
+team.role	Graphics	Grafismo
+team.role	Sound	Som
+team.role	Color	Cor
+team.role	Shots	Tomadas
+team.role	Reviewer	Revisor
+	A track was deleted; it can't be put back by agent. Use Undo.	Uma trilha foi apagada; ela não volta pelo desfazer por agente. Use Desfazer.
+	Another edit changed {track} after {agent}: undo that first.	Outra edição mexeu na trilha {track} depois do {agent}: desfaça essa primeiro.
+	Before and after / tutorial	Antes e depois / tutorial
+	Open the sequence the team should edit first.	Abra primeiro a sequência que a equipe vai editar.
+	Product ad	Anúncio de produto
+	Say which track this command changes: give `track` or `clip`.	Diga em que trilha este comando mexe: passe `track` ou `clip`.
+	Talking reel	Reel de fala
+	Team agents edit with commands, not with clicks or keys.	Os agentes da equipe editam por comandos, não por cliques ou teclas.
+	The Director's plan is invalid: {why}	O plano do Diretor é inválido: {why}
+	The Reviewer's answer is invalid: {why}	A resposta do Revisor é inválida: {why}
+	The agent team is not available here.	A equipe de agentes não está disponível aqui.
+	The duration must be between 1 and 600 seconds.	A duração deve ficar entre 1 e 600 segundos.
+	The team is already working.	A equipe já está trabalhando.
+	The team is not working.	A equipe não está trabalhando.
+	Too many edits to undo one agent's work; use Undo.	Edições demais para desfazer o trabalho de um agente; use Desfazer.
+	Undo everything by {agent}	Desfazer tudo do {agent}
+	a problem without a description	um problema sem descrição
+	it doesn't follow the plan's format	ele não segue o formato do plano
+	it doesn't follow the review's format	ela não segue o formato da revisão
+	it needs 1 to {n} tasks	ele precisa de 1 a {n} tarefas
+	more than 20 problems	mais de 20 problemas
+	task {n}: a Shots task needs prompt_visual, duracao_s (up to 60), formato and onde (V1 or V2, inside the video)	tarefa {n}: uma tarefa do Tomadas precisa de prompt_visual, duracao_s (até 60), formato e onde (V1 ou V2, dentro do vídeo)
+	task {n}: it can only depend on earlier tasks	tarefa {n}: ela só pode depender de tarefas anteriores
+	task {n}: the description is empty or too long	tarefa {n}: a descrição está vazia ou longa demais
+	task {n}: unknown role {role}	tarefa {n}: papel desconhecido {role}
+	the answer is too long	a resposta é longa demais
+	the model stopped	o modelo parou
+	the target duration must be between 1 and 600 seconds	a duração alvo deve ficar entre 1 e 600 segundos
+	there is no JSON in the answer	não há JSON na resposta
+	track {track} belongs to {agent}	a trilha {track} é do {agent}
+	track {track} is not one of {agent}'s tracks	a trilha {track} não é do {agent}
+	unknown track {track}	trilha desconhecida {track}
+	{agent} could not start: {error}	O {agent} não conseguiu começar: {error}
+	{agent} doesn't edit: it only reads the project.	O {agent} não edita: só lê o projeto.
+	{agent} has no edits to undo.	O {agent} não tem edições para desfazer.
+	{agent} only adjusts the color and doesn't move clips.	O {agent} só ajusta a cor e não mexe nos clipes.
+	{agent} stopped.	O {agent} parou.
+	{agent} stopped: {error}	O {agent} parou: {error}

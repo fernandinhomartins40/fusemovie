@@ -23,7 +23,7 @@ use crate::theme::Tokens;
 /// The model a run starts on when Codex offers it. The dialog can change it.
 const DEFAULT_MODEL: &str = "gpt-6.1-sol";
 /// Seconds between Codex's edits during a run, so they appear one by one.
-const PACE: f64 = 0.12;
+pub(crate) const PACE: f64 = 0.12;
 /// Its cursor in [`crate::agent_cursors`]: a team of one.
 pub(crate) const CURSOR: &str = "create-ai";
 pub(crate) const COMMAND: &str = "file.createWithAi";
@@ -259,7 +259,7 @@ fn add_media(app: &mut FilmcraftApp, paths: Vec<String>) {
 
 /// Dropped files: the dialog's clips while it is open; nothing at all while the editor is locked.
 pub(crate) fn take_drop(app: &mut FilmcraftApp, files: &[egui::DroppedFileHandle]) -> bool {
-    if app.create_ai.locked() {
+    if app.create_ai.locked() || app.team.locked() {
         return true;
     }
     if !app.create_ai.dialog_open() {
@@ -273,7 +273,7 @@ pub(crate) fn take_drop(app: &mut FilmcraftApp, files: &[egui::DroppedFileHandle
 /// (the briefing, the chat) keeps its keys; Esc closes the dialog.
 pub(crate) fn filter_keys(app: &mut FilmcraftApp, ctx: &egui::Context) {
     let dialog = app.create_ai.dialog_open();
-    if !dialog && !app.create_ai.locked() {
+    if !dialog && !app.create_ai.locked() && !app.team.locked() {
         return;
     }
     let typing = ctx.egui_wants_keyboard_input();
@@ -728,7 +728,7 @@ fn create_button(ui: &mut Ui, t: &Tokens, enabled: bool) -> egui::Response {
 // ---- the run -------------------------------------------------------------------------------------
 
 /// Take the pointer over everything but the Codex column (the progress bar sits above this).
-fn lock(app: &FilmcraftApp, ctx: &egui::Context) {
+pub(crate) fn lock(app: &FilmcraftApp, ctx: &egui::Context) {
     let s = ctx.content_rect();
     let rects = match app.codex.dock() {
         Some(d) => vec![

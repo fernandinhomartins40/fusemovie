@@ -40,6 +40,7 @@ mod logging;
 mod native_color;
 #[cfg(target_os = "macos")]
 mod native_menu;
+mod team_backend;
 mod window_raise;
 
 use args::{Cli, Launch};
@@ -391,7 +392,8 @@ fn app_creator(launch: Launch, graphics: graphics::GraphicsStart, created: Arc<A
         }
         let assistants = std::rc::Rc::new(std::cell::RefCell::new(AssistantControl { server: codex_server, lazy: codex_lazy, ctx: cc.egui_ctx.clone() }));
         app.hooks.codex = Some(codex_service(assistants.clone()));
-        app.hooks.claude = Some(claude_service(assistants));
+        app.hooks.claude = Some(claude_service(assistants.clone()));
+        app.hooks.team = Some(team_backend::service(assistants));
         Ok(Box::new(app))
     })
 }
@@ -433,7 +435,7 @@ fn codex_service(control: SharedControl) -> filmcraft_ui_egui::codex_panel::Code
         let dir = base.join("codex");
         std::fs::create_dir_all(&dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
         let home = codex::account_home(&base, account)?;
-        codex::start(&codex, port, &token, &dir, &home, control.borrow().ctx.clone())
+        codex::start(&codex, port, &token, &dir, &home, None, control.borrow().ctx.clone())
     })
 }
 
@@ -447,7 +449,7 @@ fn claude_service(control: SharedControl) -> filmcraft_ui_egui::codex_panel::Cod
         // Its own folder: no project's `.mcp.json` or settings reach it.
         let dir = base.join("claude");
         std::fs::create_dir_all(&dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
-        claude::start(&claude, port, &token, &dir, control.borrow().ctx.clone())
+        claude::start(&claude, port, &token, &dir, claude::CHAT_AGENT, control.borrow().ctx.clone())
     })
 }
 
