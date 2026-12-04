@@ -84,3 +84,15 @@ separada por espaço), `--permission-mode`, `--model`, `--append-system-prompt`.
 porque a documentação não garante que o login OAuth vale com `--strict-mcp-config` + JSON em linha. O
 Tomadas então roda sem `--strict-mcp-config`, com `--allowedTools` limitado a `mcp__fusemovie` e
 `mcp__higgsfield`; os outros agentes rodam com `--strict-mcp-config`.
+
+## 2026-12-03 · Token de controle no `--mcp-config` (verificado)
+
+Testado com o Claude Code 2.1.335 real: um servidor MCP stdio passado em `--mcp-config` (JSON em
+linha, com `--strict-mcp-config`) recebe `${VAR}` **expandido** no `env` e nos `args`, e também
+**herda** o ambiente do processo `claude`. Então o `claude.rs` põe `"${FILMCRAFT_CONTROL_TOKEN}"` no
+`env` do servidor `fusemovie` e o token só existe no ambiente do processo, nunca na linha de comando.
+
+## 2026-12-03 · Ordem da onda A2
+
+T3 (orquestrador), T4 (tela) e T5 (Tomadas) mexem todos em `team.rs`. Para não haver conflito, a A2
+roda em duas partes: primeiro T3 sozinho, que define a API de `team.rs`; depois T4 e T5 em paralelo.
