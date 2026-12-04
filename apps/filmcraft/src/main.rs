@@ -35,6 +35,7 @@ mod control_server;
 mod dev_icon;
 mod file_filters;
 mod graphics;
+mod higgsfield;
 mod logging;
 #[cfg(target_os = "macos")]
 mod native_color;
@@ -394,6 +395,8 @@ fn app_creator(launch: Launch, graphics: graphics::GraphicsStart, created: Arc<A
         app.hooks.codex = Some(codex_service(assistants.clone()));
         app.hooks.claude = Some(claude_service(assistants.clone()));
         app.hooks.team = Some(team_backend::service(assistants));
+        app.hooks.higgsfield = Some(higgsfield::service(cc.egui_ctx.clone()));
+        app.hooks.fetch = Some(std::sync::Arc::new(higgsfield::fetch));
         Ok(Box::new(app))
     })
 }

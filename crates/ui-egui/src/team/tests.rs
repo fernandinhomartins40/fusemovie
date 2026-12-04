@@ -96,7 +96,7 @@ fn app_with_team(roles: &[Role]) -> FilmcraftApp {
         TeamStart { briefing: "b".into(), recipe: Recipe::TalkingReel, duration_s: 30.0, format: "9:16".into(), provider: Provider::Claude, shots: false };
     let agents =
         roles.iter().map(|&role| Agent { role, link: None, state: AgentState::Waiting, busy: false, step: None, last: String::new(), task: None }).collect();
-    app.team.run = Some(Run { start, stage: Stage::Working, plan: None, tasks: Vec::new(), agents, reviews: 0 });
+    app.team.run = Some(Run { start, stage: Stage::Working, plan: None, tasks: Vec::new(), agents, reviews: 0, shots: Default::default() });
     app
 }
 

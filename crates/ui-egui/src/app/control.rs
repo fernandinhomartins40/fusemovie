@@ -44,6 +44,10 @@ impl FilmcraftApp {
                 let _ = req.reply.send(json!({"ok": false, "error": error}));
                 continue;
             }
+            // the Tomadas agent's shot reports and downloads (a download answers when it is done)
+            if crate::team::shots::intercept(self, ctx, &req) {
+                continue;
+            }
             if req.method.starts_with("ui.") && !matches!(req.method.as_str(), "ui.screenshot" | "ui.renderPreview") {
                 self.ui_requests.push((req, deadline));
                 ctx.request_repaint();

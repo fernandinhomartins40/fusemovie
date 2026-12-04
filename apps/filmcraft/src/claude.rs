@@ -26,6 +26,10 @@ use crate::codex::TOKEN_VAR;
 const SERVER: &str = "fusemovie";
 /// The team agent id the chat's requests carry (`--agent`).
 pub const CHAT_AGENT: &str = "chat";
+/// The Tomadas agent: it also gets the user's own `higgsfield` server (user scope, signed in by
+/// Claude Code), so it runs without `--strict-mcp-config`, and may call every Higgsfield tool
+/// (their names are not published).
+pub const SHOTS_AGENT: &str = "tomadas";
 /// The model a new chat uses.
 const DEFAULT_MODEL: &str = "sonnet";
 
@@ -295,7 +299,9 @@ impl Driver {
     }
 
     fn spawn(&mut self) -> Result<(), String> {
-        let options = Options { agent: &self.agent, ..Options::chat(Some(&self.model), self.session.as_deref()) };
+        let shots = self.agent == SHOTS_AGENT;
+        let tools: &[&str] = if shots { &["mcp__higgsfield"] } else { &[] };
+        let options = Options { agent: &self.agent, tools, strict: !shots, ..Options::chat(Some(&self.model), self.session.as_deref()) };
         let mut cmd = Command::new(&self.claude);
         cmd.args(args(&self.cli, self.port, &options))
             .current_dir(&self.cwd)
@@ -525,6 +531,7 @@ mod tests {
         let config: Value = serde_json::from_str(config).unwrap();
         assert_eq!(config["mcpServers"]["higgsfield"]["type"], "http");
         assert_eq!(config["mcpServers"]["fusemovie"]["args"][4], "tomadas");
+        assert_eq!(SHOTS_AGENT, filmcraft_ui_egui::team::Role::Shots.id(), "the driver knows the Tomadas agent by its id");
     }
 
     #[test]
