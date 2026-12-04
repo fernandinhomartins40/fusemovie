@@ -26,7 +26,7 @@ impl FilmcraftApp {
             }
         }
         let window_files = std::mem::take(&mut self.window_files);
-        if self.create_ai.locked() {
+        if self.create_ai.locked() || self.team.locked() {
             return;
         }
         for files in window_files {

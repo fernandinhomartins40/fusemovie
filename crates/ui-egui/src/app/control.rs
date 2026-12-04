@@ -39,6 +39,11 @@ impl FilmcraftApp {
             reqs.push((req, now + 3.0));
         }
         for (req, deadline) in reqs {
+            // a team agent's edit outside its tracks is refused before it runs
+            if let Some(error) = crate::team::refuse(self, &req) {
+                let _ = req.reply.send(json!({"ok": false, "error": error}));
+                continue;
+            }
             if req.method.starts_with("ui.") && !matches!(req.method.as_str(), "ui.screenshot" | "ui.renderPreview") {
                 self.ui_requests.push((req, deadline));
                 ctx.request_repaint();
@@ -47,14 +52,16 @@ impl FilmcraftApp {
             }
             // Create with AI paces Codex's edits, so each can be seen; the rest wait in order, and
             // their deadline restarts (a held request isn't a late one).
-            if let Some(wait) = crate::create_ai::hold(self, now) {
+            if let Some(wait) = crate::create_ai::hold(self, now).or_else(|| crate::team::hold(self, req.agent.as_deref(), now)) {
                 self.deferred.push((req, now + 3.0));
                 ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
                 continue;
             }
             let reply = req.reply.clone();
+            let before = crate::team::before(self, &req);
             match control::handle(self, ctx, &req) {
                 control::Outcome::Done(v) => {
+                    let v = crate::team::after(self, &req, before, v);
                     self.after_command(ctx, &req, &v);
                     let _ = reply.send(v);
                 }

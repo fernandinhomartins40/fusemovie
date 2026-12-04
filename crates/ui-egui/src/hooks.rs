@@ -102,6 +102,8 @@ pub struct HostHooks {
     /// The same chat with Claude as the provider (the desktop app runs the user's own Claude Code
     /// CLI). Without it the chat says Claude Code is not available.
     pub claude: Option<crate::codex_panel::CodexStartFn>,
+    /// Opens one model process per team agent ([`crate::team`]). Without it the team is not available.
+    pub team: Option<crate::team::TeamStartFn>,
 }
 
 /// What [`HostHooks::clipboard_media`] found on the system clipboard.

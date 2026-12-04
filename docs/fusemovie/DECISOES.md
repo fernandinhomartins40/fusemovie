@@ -96,3 +96,27 @@ linha, com `--strict-mcp-config`) recebe `${VAR}` **expandido** no `env` e nos `
 
 T3 (orquestrador), T4 (tela) e T5 (Tomadas) mexem todos em `team.rs`. Para não haver conflito, a A2
 roda em duas partes: primeiro T3 sozinho, que define a API de `team.rs`; depois T4 e T5 em paralelo.
+
+## 2026-12-03 · Trava por trilha e desfazer por agente (A2 · T3)
+
+**Trava.** Antes de rodar, o app lê nos parâmetros do comando de um agente da equipe as trilhas que
+ele toca: `track`, `audioTrack`, `tracks`, `toTrack` ("V2", id da trilha, "new"; nos `graphics.*` o
+número é o índice da trilha de vídeo), e `clip`/`clips` (a trilha onde o clipe está; legenda = "C").
+Comandos de leitura (`journal = false`) são livres; se nada disso aparece e o comando não está na
+lista curta dos que não mexem em trilha (`playhead.*`, seleção, `file.import`,
+`transcript.generate`, `jobs.*`), o pedido é recusado ("diga em que trilha..."). Depois que o comando
+roda, o app compara as trilhas antes e depois: se o efeito passou para uma trilha que não é do agente
+(sync lock, destino implícito do áudio), o comando é desfeito (`Session::revert_to`) e volta a mesma
+recusa. Cliques e teclas (`ui.click`, `ui.drag`, `ui.key`, `ui.type`) de agente da equipe são
+recusados.
+
+**Desfazer por agente.** Cada edição aceita de um agente guarda o projeto antes e depois (`Arc`, sem
+cópia). "Desfazer tudo do X" devolve cada trilha (e as legendas) que X mudou ao estado de antes da
+primeira mudança dele, num único passo de desfazer, e deixa o resto do projeto como está. Antes,
+confere a corrente: em cada trilha, o "antes" de cada edição de X tem de ser igual ao "depois" da
+edição anterior de X, e o estado atual igual ao "depois" da última. Se outra edição (de outro agente
+ou do usuário) mexeu nessa trilha no meio ou depois, a operação é recusada com "Outra edição mexeu na
+trilha V1 depois do Montador: desfaça essa primeiro" em vez de apagar o trabalho do outro. Itens
+importados no painel do projeto e mudanças fora das trilhas não voltam por agente (use Desfazer).
+Escolhido por ser o mais simples correto com edições intercaladas: não refaz comandos nem depende da
+ordem do histórico global.

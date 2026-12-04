@@ -65,6 +65,7 @@ mod shuttle;
 pub mod source_playback;
 pub mod state;
 pub mod studio;
+pub mod team;
 pub mod theme;
 mod theme_favorites;
 pub mod widgets;
@@ -208,6 +209,8 @@ pub struct FilmcraftApp {
     pub create_ai: create_ai::CreateAi,
     /// One cursor per agent working on the project ([`agent_cursors`]).
     pub agent_cursors: agent_cursors::AgentCursors,
+    /// The agent team's run ([`team`]).
+    pub team: team::Team,
     pub dialog: Option<Dialog>,
     pub file_dialogs: panels::file_dialogs::FileDialogState,
     /// The native file dialog the host is showing ([`Self::pick`]).

@@ -66,6 +66,7 @@ impl FilmcraftApp {
         }
         // Create with AI's dialog, and during a run the lock, the cursor and the progress bar
         crate::create_ai::show(self, &ctx);
+        crate::team::show(self, &ctx);
         crate::agent_cursors::paint(self, &ctx);
         // the Timeline has had its chance to place a file drop this frame; anything left stays a bin import
         self.pending_timeline_drop = None;
