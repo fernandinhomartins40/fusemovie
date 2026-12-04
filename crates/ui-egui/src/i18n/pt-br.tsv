@@ -3770,6 +3770,17 @@ studio.rail	Panels	Painéis
 	Searching the web…	Pesquisando na web…
 	Sign in to ChatGPT in your browser…	Entre no ChatGPT no seu navegador…
 	Codex CLI not found: install it (npm install -g @openai/codex) or set FILMCRAFT_CODEX	Codex CLI não encontrado: instale-o (npm install -g @openai/codex) ou defina FILMCRAFT_CODEX
+	Claude Code	Claude Code
+	Provider	Provedor
+	Claude Code is not available in this version of {app}.	O Claude Code não está disponível nesta versão do {app}.
+	Could not save the preference: {e}	Não foi possível salvar a preferência: {e}
+	Ask Claude to edit the open sequence: cut, trim, add titles, captions, effects or transitions.	Peça ao Claude para editar a sequência aberta: cortar, aparar, adicionar títulos, legendas, efeitos ou transições.
+	Start Claude Code	Iniciar o Claude Code
+	Restart Claude Code	Reiniciar o Claude Code
+	Claude Code not found: install it from code.claude.com, or set FILMCRAFT_CLAUDE	Claude Code não encontrado: instale-o pelo code.claude.com ou defina FILMCRAFT_CLAUDE
+	Claude Code is not signed in. Open a terminal, run claude and sign in, then send your message again.	O Claude Code está sem login. Abra um terminal, rode claude e entre na sua conta; depois envie a mensagem de novo.
+	Claude Code stopped.	O Claude Code parou.
+	The editor's tools did not connect to Claude Code.	As ferramentas do editor não se conectaram ao Claude Code.
 	filmcraft-cli was not found next to the app	O filmcraft-cli não foi encontrado ao lado do aplicativo
 	This account is already added. To add another, sign out of it in your browser and sign in again.	Esta conta já foi adicionada. Para adicionar outra, saia dela no navegador e entre de novo.
 	Image generation failed.	A geração de imagem falhou.

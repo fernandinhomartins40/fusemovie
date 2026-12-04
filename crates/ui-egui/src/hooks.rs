@@ -99,6 +99,9 @@ pub struct HostHooks {
     /// Window › Codex: starts the Codex backend (the desktop app runs `codex app-server`). Without
     /// it the chat says Codex is not available.
     pub codex: Option<crate::codex_panel::CodexStartFn>,
+    /// The same chat with Claude as the provider (the desktop app runs the user's own Claude Code
+    /// CLI). Without it the chat says Claude Code is not available.
+    pub claude: Option<crate::codex_panel::CodexStartFn>,
 }
 
 /// What [`HostHooks::clipboard_media`] found on the system clipboard.

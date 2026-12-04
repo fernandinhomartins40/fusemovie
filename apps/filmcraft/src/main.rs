@@ -28,6 +28,7 @@ mod appearance;
 mod args;
 mod audio;
 mod audio_in;
+mod claude;
 mod codex;
 mod control_server;
 #[cfg(target_os = "linux")]
@@ -388,41 +389,65 @@ fn app_creator(launch: Launch, graphics: graphics::GraphicsStart, created: Arc<A
         if let Some(rx) = lazy_rx {
             app = app.with_control(rx);
         }
-        app.hooks.codex = Some(codex_service(codex_server, codex_lazy, cc.egui_ctx.clone()));
+        let assistants = std::rc::Rc::new(std::cell::RefCell::new(AssistantControl { server: codex_server, lazy: codex_lazy, ctx: cc.egui_ctx.clone() }));
+        app.hooks.codex = Some(codex_service(assistants.clone()));
+        app.hooks.claude = Some(claude_service(assistants));
         Ok(Box::new(app))
     })
 }
 
-/// Window › Codex: starts `codex app-server` on demand, bridged to this window's control channel.
-/// Reuses the `--control` server when it serves; otherwise opens a loopback server on a free port
-/// (never the 9876 default: several Fuse apps may be open) with a fresh token the first time Codex
-/// starts, feeding `lazy` (the app's control queue). The token goes to the Codex child's
-/// environment only.
-fn codex_service(
-    mut server: Option<(u16, String)>,
+/// This window's control channel for the assistants (Codex, Claude). Reuses the `--control`
+/// server when it serves; otherwise opens a loopback server on a free port (never the 9876
+/// default: several Fuse apps may be open) with a fresh token the first time an assistant starts,
+/// feeding `lazy` (the app's control queue). The token goes to the assistant's environment only.
+struct AssistantControl {
+    server: Option<(u16, String)>,
     lazy: Option<std::sync::mpsc::Sender<filmcraft_ui_egui::ControlRequest>>,
     ctx: egui::Context,
-) -> filmcraft_ui_egui::codex_panel::CodexStartFn {
+}
+
+impl AssistantControl {
+    fn port_and_token(&mut self) -> Result<(u16, String), String> {
+        if let Some(server) = &self.server {
+            return Ok(server.clone());
+        }
+        let tx = self.lazy.clone().ok_or("no control channel")?;
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).map_err(|e| format!("could not open the control channel: {e}"))?;
+        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+        let token = codex::generate_token()?;
+        control_server::serve_listener(listener, token.clone(), self.ctx.clone(), tx);
+        self.server = Some((port, token.clone()));
+        Ok((port, token))
+    }
+}
+
+type SharedControl = std::rc::Rc<std::cell::RefCell<AssistantControl>>;
+
+/// Window › Codex: starts `codex app-server` on demand, bridged to this window's control channel.
+fn codex_service(control: SharedControl) -> filmcraft_ui_egui::codex_panel::CodexStartFn {
     Box::new(move |account| {
         let codex = codex::find_codex().ok_or(codex::NOT_FOUND)?;
         let base = codex::base_dir().ok_or("no folder for the Codex accounts")?;
-        let (port, token) = match &server {
-            Some(server) => server.clone(),
-            None => {
-                let tx = lazy.clone().ok_or("no control channel")?;
-                let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).map_err(|e| format!("could not open the control channel: {e}"))?;
-                let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-                let token = codex::generate_token()?;
-                control_server::serve_listener(listener, token.clone(), ctx.clone(), tx);
-                server = Some((port, token.clone()));
-                (port, token)
-            }
-        };
+        let (port, token) = control.borrow_mut().port_and_token()?;
         // Codex works in a folder of its own, beside the account homes.
         let dir = base.join("codex");
         std::fs::create_dir_all(&dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
         let home = codex::account_home(&base, account)?;
-        codex::start(&codex, port, &token, &dir, &home, ctx.clone())
+        codex::start(&codex, port, &token, &dir, &home, control.borrow().ctx.clone())
+    })
+}
+
+/// Window › Codex with Claude as the provider: the user's own Claude Code, bridged the same way.
+/// Claude Code keeps its sign-in itself, so there are no accounts here.
+fn claude_service(control: SharedControl) -> filmcraft_ui_egui::codex_panel::CodexStartFn {
+    Box::new(move |_account| {
+        let claude = claude::find_claude().ok_or(claude::NOT_FOUND)?;
+        let base = codex::base_dir().ok_or("no folder for the Codex accounts")?;
+        let (port, token) = control.borrow_mut().port_and_token()?;
+        // Its own folder: no project's `.mcp.json` or settings reach it.
+        let dir = base.join("claude");
+        std::fs::create_dir_all(&dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
+        claude::start(&claude, port, &token, &dir, control.borrow().ctx.clone())
     })
 }
 

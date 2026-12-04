@@ -132,10 +132,46 @@ enum Entry {
     Error(String),
 }
 
+/// Who answers in the chat (Settings: `general.aiProvider`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Provider {
+    /// OpenAI Codex (`codex app-server`, ChatGPT sign-in).
+    #[default]
+    Codex,
+    /// The user's own Claude Code CLI.
+    Claude,
+}
+
+impl Provider {
+    pub const ALL: [Provider; 2] = [Provider::Codex, Provider::Claude];
+
+    /// The saved preference's value.
+    pub fn pref(self) -> &'static str {
+        match self {
+            Provider::Codex => "codex",
+            Provider::Claude => "claude",
+        }
+    }
+
+    /// The saved preference; anything unknown is Codex.
+    pub fn from_pref(s: &str) -> Self {
+        if s == "claude" { Provider::Claude } else { Provider::Codex }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Provider::Codex => tl!("Codex"),
+            Provider::Claude => tl!("Claude Code"),
+        }
+    }
+}
+
 /// The chat's state (not persisted).
 #[derive(Default)]
 pub struct CodexPanel {
     pub open: bool,
+    /// The provider of the running (or last) backend.
+    provider: Provider,
     link: Option<CodexLink>,
     entries: Vec<Entry>,
     input: String,
@@ -501,8 +537,18 @@ fn start_on(app: &mut FilmcraftApp, account: Option<&str>) {
     if app.codex.link.is_some() {
         return;
     }
-    let Some(start) = app.hooks.codex.as_mut() else {
-        app.codex.entries.push(Entry::Error(tlf!("Codex is not available in this version of {app}.", app = APP_NAME)));
+    let provider = Provider::from_pref(&app.session.prefs.general.ai_provider);
+    app.codex.provider = provider;
+    let hook = match provider {
+        Provider::Codex => app.hooks.codex.as_mut(),
+        Provider::Claude => app.hooks.claude.as_mut(),
+    };
+    let Some(start) = hook else {
+        let error = match provider {
+            Provider::Codex => tlf!("Codex is not available in this version of {app}.", app = APP_NAME),
+            Provider::Claude => tlf!("Claude Code is not available in this version of {app}.", app = APP_NAME),
+        };
+        app.codex.entries.push(Entry::Error(error));
         return;
     };
     match start(account) {
@@ -527,6 +573,8 @@ enum Act {
     SwitchAccount(String),
     /// File › Create with AI.
     CreateAi,
+    /// Answer with this provider from now on (saved), starting it in place of the running one.
+    SetProvider(Provider),
 }
 
 fn run(app: &mut FilmcraftApp, acts: Vec<Act>) {
@@ -588,6 +636,17 @@ fn run(app: &mut FilmcraftApp, acts: Vec<Act>) {
             }
             Act::Close => app.codex.open = false,
             Act::CreateAi => crate::create_ai::open(app),
+            Act::SetProvider(provider) => {
+                let mut prefs = app.session.prefs.clone();
+                prefs.general.ai_provider = provider.pref().to_string();
+                if let Err(e) = app.session.set_prefs(prefs) {
+                    app.codex.entries.push(Entry::Error(tlf!("Could not save the preference: {e}", e)));
+                }
+                // Dropping the link stops the old provider's process.
+                app.codex.reset();
+                app.codex.entries.clear();
+                start_on(app, None);
+            }
         }
     }
 }
@@ -638,7 +697,7 @@ pub fn show_in(app: &mut FilmcraftApp, ui: &mut Ui) {
 fn header(ui: &mut Ui, t: &Tokens, p: &CodexPanel, acts: &mut Vec<Act>) {
     let running = p.link.is_some();
     ui.horizontal(|ui| {
-        ui.label(RichText::new(tl!("Codex")).font(Tokens::ui(15.0)).strong().color(t.text));
+        ui.label(RichText::new(p.provider.name()).font(Tokens::ui(15.0)).strong().color(t.text));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             // Icons, not glyphs: the UI fonts don't have ✕ or ⋯.
             let close = crate::icons::button(ui, crate::icons::Icon::Close, 20.0, false, t, tl!("Close"));
@@ -652,17 +711,26 @@ fn header(ui: &mut Ui, t: &Tokens, p: &CodexPanel, acts: &mut Vec<Act>) {
                     ui.label(RichText::new(who).small().color(t.text_dim));
                     ui.separator();
                 }
-                if running {
+                ui.label(RichText::new(tl!("Provider")).small().color(t.text_dim));
+                for provider in Provider::ALL {
+                    if ui.selectable_label(p.provider == provider, provider.name()).clicked() && p.provider != provider {
+                        acts.push(Act::SetProvider(provider));
+                    }
+                }
+                ui.separator();
+                // Claude Code keeps its own sign-in: no accounts here.
+                if running && p.provider == Provider::Codex {
                     account_buttons(ui, p, acts);
                     ui.separator();
                     if let Some(signed_in) = p.account.as_ref().map(Option::is_some) {
-                        let (label, request) = if signed_in { (tl!("Sign Out"), CodexRequest::SignOut) } else { (tl!("Sign in with ChatGPT"), CodexRequest::SignIn) };
+                        let (label, request) =
+                            if signed_in { (tl!("Sign Out"), CodexRequest::SignOut) } else { (tl!("Sign in with ChatGPT"), CodexRequest::SignIn) };
                         if ui.button(label).clicked() {
                             acts.push(Act::Request(request));
                         }
                     }
                 }
-                if ui.button(if running { tl!("Restart Codex") } else { tl!("Start Codex") }).clicked() {
+                if ui.button(start_label(p.provider, running)).clicked() {
                     acts.push(if running { Act::Restart } else { Act::Start });
                 }
             });
@@ -676,6 +744,16 @@ fn header(ui: &mut Ui, t: &Tokens, p: &CodexPanel, acts: &mut Vec<Act>) {
             }
         });
     });
+}
+
+/// Start or Restart, with the provider's name.
+fn start_label(provider: Provider, running: bool) -> &'static str {
+    match (provider, running) {
+        (Provider::Codex, true) => tl!("Restart Codex"),
+        (Provider::Codex, false) => tl!("Start Codex"),
+        (Provider::Claude, true) => tl!("Restart Claude Code"),
+        (Provider::Claude, false) => tl!("Start Claude Code"),
+    }
 }
 
 /// The saved conversations, newest first; a click continues one.
@@ -704,7 +782,11 @@ fn conversation(ui: &mut Ui, t: &Tokens, p: &CodexPanel, acts: &mut Vec<Act>) {
     if p.link.is_some() && p.account == Some(None) {
         sign_in_card(ui, t, p.signing_in, acts);
     } else if p.entries.is_empty() {
-        ui.add(egui::Label::new(RichText::new(tl!("Ask Codex to edit the open sequence: cut, trim, add titles, captions, effects or transitions, or generate an image.")).color(t.text_faint)).wrap());
+        let hint = match p.provider {
+            Provider::Codex => tl!("Ask Codex to edit the open sequence: cut, trim, add titles, captions, effects or transitions, or generate an image."),
+            Provider::Claude => tl!("Ask Claude to edit the open sequence: cut, trim, add titles, captions, effects or transitions."),
+        };
+        ui.add(egui::Label::new(RichText::new(hint).color(t.text_faint)).wrap());
         // The feature people come to the chat for, in amber.
         if p.link.is_some() {
             let chip = egui::Button::new(RichText::new(tl!("Create a video with AI")).color(t.accent)).fill(t.card).stroke(Stroke::new(1.0, t.accent)).corner_radius(10.0).min_size(vec2(0.0, 30.0));
@@ -856,10 +938,11 @@ fn footer(ui: &mut Ui, t: &Tokens, p: &CodexPanel, acts: &mut Vec<Act>) {
     ui.horizontal(|ui| {
         let (r, _) = ui.allocate_exact_size(vec2(10.0, 16.0), Sense::hover());
         ui.painter().circle_filled(r.center(), 4.0, dot);
-        ui.add(egui::Label::new(RichText::new(format!("{} · {text}", tl!("Codex CLI"))).small().color(t.text_dim)).truncate());
+        let cli = if p.provider == Provider::Codex { tl!("Codex CLI") } else { tl!("Claude Code") };
+        ui.add(egui::Label::new(RichText::new(format!("{cli} · {text}")).small().color(t.text_dim)).truncate());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if !running {
-                if ui.small_button(tl!("Start Codex")).clicked() {
+                if ui.small_button(start_label(p.provider, false)).clicked() {
                     acts.push(Act::Start);
                 }
             } else if p.account == Some(None) && !p.signing_in {
@@ -1079,6 +1162,35 @@ mod tests {
         assert!(matches!(app.codex.entries.last(), Some(Entry::Error(e)) if e.contains("not available")));
         toggle(&mut app);
         assert!(!is_open(&app));
+    }
+
+    #[test]
+    fn codex_provider_choice_is_saved_and_starts_that_backend() {
+        let mut app = app();
+        let used = std::rc::Rc::new(std::cell::Cell::new(""));
+        for (name, provider) in [("codex", Provider::Codex), ("claude", Provider::Claude)] {
+            let used = used.clone();
+            let hook: CodexStartFn = Box::new(move |_| {
+                used.set(name);
+                Ok(link().0)
+            });
+            match provider {
+                Provider::Codex => app.hooks.codex = Some(hook),
+                Provider::Claude => app.hooks.claude = Some(hook),
+            }
+        }
+        toggle(&mut app);
+        assert_eq!((used.get(), app.codex.provider), ("codex", Provider::Codex), "Codex by default");
+        run(&mut app, vec![Act::SetProvider(Provider::Claude)]);
+        assert_eq!((used.get(), app.codex.provider), ("claude", Provider::Claude));
+        assert_eq!(app.session.prefs.general.ai_provider, "claude");
+        assert!(app.codex.is_running());
+        // Without its backend, the chosen provider says so by name.
+        app.hooks.claude = None;
+        app.codex.reset();
+        ensure_started(&mut app);
+        assert!(matches!(app.codex.entries.last(), Some(Entry::Error(e)) if e.contains("Claude Code")), "{:?}", app.codex.entries);
+        assert_eq!(Provider::from_pref("anything"), Provider::Codex);
     }
 
     #[test]

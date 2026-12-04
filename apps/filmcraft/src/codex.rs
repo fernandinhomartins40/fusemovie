@@ -46,7 +46,7 @@ fn sibling(name: &str) -> Option<PathBuf> {
 }
 
 /// The first of `names` in a `PATH` directory.
-fn on_path(names: &[&str]) -> Option<PathBuf> {
+pub fn on_path(names: &[&str]) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path).flat_map(|dir| names.iter().map(move |n| dir.join(n))).find(|p| p.is_file())
 }
@@ -61,7 +61,7 @@ pub fn find_codex() -> Option<PathBuf> {
 }
 
 /// The app's CLI, whose `mcp --bridge` mode is the MCP server: next to the app, else on `PATH`.
-fn find_cli() -> Option<PathBuf> {
+pub fn find_cli() -> Option<PathBuf> {
     sibling("filmcraft-cli").or_else(|| on_path(if cfg!(windows) { &["filmcraft-cli.exe"] } else { &["filmcraft-cli"] }))
 }
 

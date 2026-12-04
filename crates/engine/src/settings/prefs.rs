@@ -32,6 +32,8 @@ pub struct GeneralPrefs {
     pub show_mask_tracker_preview: bool,
     /// Most recently opened / saved projects (newest first; not shown in the dialog).
     pub recent_projects: Vec<String>,
+    /// Window › Codex's provider: `codex` (OpenAI Codex) or `claude` (the user's Claude Code).
+    pub ai_provider: String,
 }
 
 impl Default for GeneralPrefs {
@@ -54,6 +56,7 @@ impl Default for GeneralPrefs {
             show_project_bin_in_tab: true,
             show_mask_tracker_preview: true,
             recent_projects: Vec::new(),
+            ai_provider: "codex".into(),
         }
     }
 }

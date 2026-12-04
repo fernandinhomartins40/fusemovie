@@ -1,0 +1,564 @@
+//! Window › Codex with Claude chosen as the provider: runs the Claude Code CLI the user installed
+//! and signed in to (`claude -p` with JSON streamed both ways), with this window as the MCP server
+//! `fusemovie` (`filmcraft-cli mcp --bridge … --agent …`). It speaks the same [`CodexLink`] as
+//! [`crate::codex`], so the chat and Create with AI work with either provider.
+//!
+//! The app never signs in for the user and never reads Claude's credentials: signing in happens in
+//! Claude Code itself (`claude` in a terminal). `ANTHROPIC_API_KEY`, when the user set it, reaches
+//! the process like any other inherited variable. The control token reaches the bridge through
+//! the environment only ([`TOKEN_VAR`]): the MCP config names it as `${FILMCRAFT_CONTROL_TOKEN}`,
+//! which Claude Code expands, so it is never in an argument, a file or a log.
+//!
+//! One `claude` process serves a conversation; it starts with the first message and continues the
+//! session (`--resume`) after Stop, a model change or a crash.
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{Sender, channel};
+
+use filmcraft_ui_egui::codex_panel::{APP_NAME, CodexEvent, CodexLink, CodexModel, CodexRequest};
+use serde_json::{Value, json};
+
+use crate::codex::TOKEN_VAR;
+
+/// The MCP server name Claude sees (its tools read `mcp__fusemovie__tool`).
+const SERVER: &str = "fusemovie";
+/// The team agent id the chat's requests carry (`--agent`).
+pub const CHAT_AGENT: &str = "chat";
+/// The model a new chat uses.
+const DEFAULT_MODEL: &str = "sonnet";
+
+/// The error when [`find_claude`] finds nothing.
+pub const NOT_FOUND: &str = "Claude Code not found: install it from code.claude.com, or set FILMCRAFT_CLAUDE";
+/// Claude Code answered that nobody is signed in.
+pub const SIGN_IN: &str = "Claude Code is not signed in. Open a terminal, run claude and sign in, then send your message again.";
+/// Claude Code ended in the middle of a turn without saying why.
+const STOPPED: &str = "Claude Code stopped.";
+/// The editor's MCP server did not start inside Claude Code.
+const NO_TOOLS: &str = "The editor's tools did not connect to Claude Code.";
+
+/// What Claude is told about where it runs (appended to Claude Code's own system prompt).
+const INSTRUCTIONS: &str = "You are running inside {app}, a video editor, as its built-in assistant. \
+Act on the user's open project only with the `fusemovie` MCP tools: `command_list` finds the editor's commands \
+(timeline, clips, tracks, effects, transitions, captions, markers, titles, audio, export), `command_run` and `command_batch` run them (every edit is undoable), \
+`doc_inspect`, `project_inspect` and `sequence_inspect` read the project and the active sequence (ids, times, tracks, clips), \
+`media_import` imports files by path, and `render_preview` renders the sequence frame at `seconds` (optionally only a `region` of it, to see details). \
+Time is in ticks (254016000000 per second); commands also accept `seconds`, `frame` or `timecode`. \
+Inspect before you edit, and check the result with a preview. \
+A `Reference file:` line gives the path of a file the user attached: look at images with the Read tool and follow their style, colours and composition; \
+read scripts or subtitles the same way; import a file only when asked. \
+You cannot generate images here. Answer in the user's language, briefly.";
+
+/// The Claude Code CLI: `FILMCRAFT_CLAUDE`, else `PATH` (the native installer's `claude.exe`
+/// first, then npm's `claude.cmd` shim on Windows).
+pub fn find_claude() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("FILMCRAFT_CLAUDE").filter(|p| !p.is_empty()) {
+        return Some(PathBuf::from(path));
+    }
+    crate::codex::on_path(if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] })
+}
+
+/// How one Claude Code process runs. The chat uses [`Options::chat`]; team agents add servers and
+/// tools (the Shots agent adds the user-scope Higgsfield server, without `strict`).
+#[derive(Debug, Clone)]
+pub struct Options<'a> {
+    /// The team agent id its editor requests carry (`--agent`: a-z, 0-9, -; 1-24).
+    pub agent: &'a str,
+    /// A model alias (`sonnet`, `opus`, `haiku`) or full name; `None` = Claude Code's default.
+    pub model: Option<&'a str>,
+    /// More MCP servers for `--mcp-config`, by name, each in Claude Code's server format.
+    pub servers: &'a [(&'a str, Value)],
+    /// More tools that run without asking (permission rules such as `mcp__higgsfield`).
+    pub tools: &'a [&'a str],
+    /// `--strict-mcp-config`: only the servers given here, none of the user's own.
+    pub strict: bool,
+    /// The session to continue (`--resume`).
+    pub resume: Option<&'a str>,
+}
+
+impl<'a> Options<'a> {
+    /// The chat: only the editor's server, strict.
+    pub fn chat(model: Option<&'a str>, resume: Option<&'a str>) -> Self {
+        Self { agent: CHAT_AGENT, model, servers: &[], tools: &[], strict: true, resume }
+    }
+}
+
+/// The `claude` arguments for a control server on `port`, bridged by `cli`. The token is never
+/// among them: the server's `env` names it as `${FILMCRAFT_CONTROL_TOKEN}`, expanded by Claude Code
+/// from the process environment.
+pub fn args(cli: &Path, port: u16, o: &Options) -> Vec<String> {
+    let mut servers = serde_json::Map::new();
+    servers.insert(
+        SERVER.into(),
+        json!({
+            "type": "stdio",
+            "command": cli.to_string_lossy(),
+            "args": ["mcp", "--bridge", format!("127.0.0.1:{port}"), "--agent", o.agent],
+            "env": {TOKEN_VAR: format!("${{{TOKEN_VAR}}}")},
+        }),
+    );
+    for (name, config) in o.servers {
+        servers.insert((*name).into(), config.clone());
+    }
+    let allowed = std::iter::once(format!("mcp__{SERVER}")).chain(o.tools.iter().map(|t| (*t).to_owned())).collect::<Vec<_>>().join(",");
+    let mut args: Vec<String> = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"].map(String::from).into();
+    args.extend(["--mcp-config".into(), json!({"mcpServers": servers}).to_string()]);
+    if o.strict {
+        args.push("--strict-mcp-config".into());
+    }
+    // Only reading among the built-in tools (attached files); no shell, no edits. `dontAsk` denies
+    // whatever would prompt, as nobody answers prompts here, even if the user's settings say otherwise.
+    args.extend(["--allowedTools".into(), allowed, "--tools".into(), "Read".into(), "--permission-mode".into(), "dontAsk".into()]);
+    if let Some(model) = o.model {
+        args.extend(["--model".into(), model.into()]);
+    }
+    args.extend(["--append-system-prompt".into(), INSTRUCTIONS.replace("{app}", APP_NAME)]);
+    if let Some(session) = o.resume {
+        args.extend(["--resume".into(), session.into()]);
+    }
+    args
+}
+
+/// A user message on Claude Code's input stream; files go as paths.
+fn user_message(text: &str, files: &[String]) -> Value {
+    let mut prompt = text.to_owned();
+    for file in files {
+        prompt.push_str(&format!("\n\nReference file: {file}"));
+    }
+    json!({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": prompt}]}})
+}
+
+/// The models offered in the chat (Claude Code's aliases follow the newest of each family).
+fn models() -> Vec<CodexModel> {
+    [("sonnet", "Sonnet"), ("opus", "Opus"), ("haiku", "Haiku")]
+        .map(|(id, name)| CodexModel { id: id.into(), name: name.into(), description: String::new() })
+        .into()
+}
+
+/// Claude Code's answer when nobody is signed in (or the key is wrong).
+fn is_auth(text: &str) -> bool {
+    let t = text.to_ascii_lowercase();
+    ["/login", "not logged in", "invalid api key", "authentication_failed"].iter().any(|s| t.contains(s))
+}
+
+fn text(v: &Value, key: &str) -> Option<String> {
+    v.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+/// The text of a tool result's `content` (a string or text blocks).
+fn content_text(content: Option<&Value>) -> String {
+    match content {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(blocks)) => blocks.iter().filter_map(|b| b.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n"),
+        _ => String::new(),
+    }
+}
+
+/// What one line of Claude Code's output means for the chat.
+#[derive(Debug, Default, PartialEq)]
+struct Line {
+    events: Vec<CodexEvent>,
+    /// The session the line belongs to.
+    session: Option<String>,
+    /// The turn ended (a `result`).
+    done: bool,
+}
+
+fn read_line(v: &Value) -> Line {
+    let mut line = Line { session: text(v, "session_id"), ..Line::default() };
+    let blocks = |v: &Value| v.get("message").and_then(|m| m.get("content")).and_then(Value::as_array).cloned().unwrap_or_default();
+    match (v.get("type").and_then(Value::as_str), v.get("subtype").and_then(Value::as_str)) {
+        (Some("system"), Some("init")) => {
+            let servers = v.get("mcp_servers").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+            let failed =
+                servers.iter().any(|s| text(s, "name").as_deref() == Some(SERVER) && !matches!(text(s, "status").as_deref(), Some("connected" | "pending")));
+            let skipped = v.get("mcp_server_errors").and_then(Value::as_array).is_some_and(|e| e.iter().any(|s| text(s, "name").as_deref() == Some(SERVER)));
+            if failed || skipped {
+                line.events.push(CodexEvent::Error(NO_TOOLS.into()));
+            }
+        }
+        (Some("assistant"), _) => {
+            if let Some(error) = text(v, "error") {
+                // A failed request (sign-in, billing, …): its text is Claude Code's own message.
+                let said = blocks(v).iter().filter_map(|b| text(b, "text")).collect::<Vec<_>>().join("\n");
+                line.events.push(CodexEvent::Error(if is_auth(&error) || is_auth(&said) { SIGN_IN.into() } else { said }));
+                return line;
+            }
+            let id = v.get("message").and_then(|m| text(m, "id")).unwrap_or_default();
+            for (i, block) in blocks(v).iter().enumerate() {
+                match block.get("type").and_then(Value::as_str) {
+                    Some("text") => {
+                        if let Some(t) = text(block, "text").filter(|t| !t.trim().is_empty()) {
+                            line.events.push(CodexEvent::AssistantDone { item: format!("{id}-{i}"), text: t });
+                        }
+                    }
+                    Some("tool_use") => {
+                        let name = text(block, "name").unwrap_or_default();
+                        // `mcp__server__tool` reads `server › tool`, as Codex's steps do.
+                        let step = match name.strip_prefix("mcp__").and_then(|n| n.split_once("__")) {
+                            Some((server, tool)) => format!("{server} › {tool}"),
+                            None => name,
+                        };
+                        line.events.push(CodexEvent::Activity(step));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        (Some("user"), _) => {
+            for block in blocks(v) {
+                if block.get("type").and_then(Value::as_str) == Some("tool_result") && block.get("is_error").and_then(Value::as_bool) == Some(true) {
+                    line.events.push(CodexEvent::Error(content_text(block.get("content"))));
+                }
+            }
+        }
+        (Some("result"), _) => {
+            line.done = true;
+            let said = text(v, "result").unwrap_or_default();
+            if v.get("is_error").and_then(Value::as_bool) == Some(true) || is_auth(&said) {
+                let error = if is_auth(&said) {
+                    SIGN_IN.to_owned()
+                } else if said.is_empty() {
+                    text(v, "subtype").unwrap_or_else(|| STOPPED.into())
+                } else {
+                    said
+                };
+                line.events.push(CodexEvent::Error(error));
+            }
+        }
+        _ => {}
+    }
+    line
+}
+
+enum Input {
+    Ui(CodexRequest),
+    /// A line from process number `.0`.
+    Line(u64, Value),
+    /// Process number `.0` ended; its last line on stderr.
+    Exited(u64, Option<String>),
+    /// The window dropped its end.
+    Closed,
+}
+
+/// Ends `child` and whatever it started (the npm shim's node, the bridge) at once.
+fn kill(child: &mut Child) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &child.id().to_string()])
+            .creation_flags(0x0800_0000)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+struct Driver {
+    claude: PathBuf,
+    cli: PathBuf,
+    port: u16,
+    token: String,
+    cwd: PathBuf,
+    /// The running process, its number and its input.
+    child: Option<(u64, Child, ChildStdin)>,
+    spawned: u64,
+    session: Option<String>,
+    model: String,
+    /// The model changed: the next message starts a new process.
+    respawn: bool,
+    busy: bool,
+    /// This turn already said to sign in.
+    told_sign_in: bool,
+    inputs: Sender<Input>,
+    events: Sender<CodexEvent>,
+    ctx: egui::Context,
+}
+
+impl Driver {
+    fn emit(&self, event: CodexEvent) {
+        let _ = self.events.send(event);
+        self.ctx.request_repaint();
+    }
+
+    fn stop_process(&mut self) {
+        if let Some((_, mut child, stdin)) = self.child.take() {
+            drop(stdin);
+            kill(&mut child);
+        }
+    }
+
+    fn spawn(&mut self) -> Result<(), String> {
+        let options = Options::chat(Some(&self.model), self.session.as_deref());
+        let mut cmd = Command::new(&self.claude);
+        cmd.args(args(&self.cli, self.port, &options))
+            .current_dir(&self.cwd)
+            .env(TOKEN_VAR, &self.token)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt as _;
+            // CREATE_NO_WINDOW: the GUI app has no console for Claude Code to borrow.
+            cmd.creation_flags(0x0800_0000);
+        }
+        let mut child = cmd.spawn().map_err(|e| format!("could not start Claude Code ({}): {e}", self.claude.display()))?;
+        let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
+            kill(&mut child);
+            return Err("could not connect to Claude Code".into());
+        };
+        self.spawned += 1;
+        let n = self.spawned;
+        let (lines, errors) = (self.inputs.clone(), channel::<String>());
+        std::thread::spawn(move || {
+            let last = BufReader::new(stderr).lines().map_while(Result::ok).filter(|l| !l.trim().is_empty()).last();
+            let _ = errors.0.send(last.unwrap_or_default());
+        });
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                if let Ok(v) = serde_json::from_str::<Value>(&line)
+                    && lines.send(Input::Line(n, v)).is_err()
+                {
+                    return;
+                }
+            }
+            let why = errors.1.recv_timeout(std::time::Duration::from_secs(1)).ok().filter(|l| !l.is_empty());
+            let _ = lines.send(Input::Exited(n, why));
+        });
+        self.child = Some((n, child, stdin));
+        Ok(())
+    }
+
+    fn send(&mut self, message: &str, files: &[String]) {
+        if self.respawn {
+            self.respawn = false;
+            self.stop_process();
+        }
+        if self.child.is_none()
+            && let Err(e) = self.spawn()
+        {
+            self.emit(CodexEvent::Error(e));
+            self.emit(CodexEvent::TurnFinished);
+            return;
+        }
+        let Some((_, _, stdin)) = self.child.as_mut() else { return };
+        let line = user_message(message, files).to_string();
+        if writeln!(stdin, "{line}").and_then(|()| stdin.flush()).is_err() {
+            self.stop_process();
+            self.emit(CodexEvent::Error(STOPPED.into()));
+            self.emit(CodexEvent::TurnFinished);
+            return;
+        }
+        (self.busy, self.told_sign_in) = (true, false);
+        self.emit(CodexEvent::TurnStarted);
+    }
+
+    fn finish(&mut self) {
+        if std::mem::take(&mut self.busy) {
+            self.emit(CodexEvent::TurnFinished);
+        }
+    }
+
+    fn ui(&mut self, request: CodexRequest) {
+        match request {
+            // Signing in is Claude Code's own business, in a terminal.
+            CodexRequest::SignIn => self.emit(CodexEvent::Error(SIGN_IN.into())),
+            CodexRequest::SignOut => {}
+            CodexRequest::Send { text, files } => self.send(&text, &files),
+            CodexRequest::Stop => {
+                self.stop_process();
+                self.finish();
+            }
+            CodexRequest::NewChat => {
+                self.stop_process();
+                self.session = None;
+                self.busy = false;
+            }
+            CodexRequest::SetModel(model) => {
+                self.model = model;
+                self.respawn = true;
+            }
+            // shortcut: no list of saved sessions (they live in Claude Code's own folders); add one if users ask.
+            CodexRequest::ListThreads => self.emit(CodexEvent::Threads(Vec::new())),
+            CodexRequest::Resume(id) => {
+                self.stop_process();
+                self.session = Some(id);
+                self.busy = false;
+                self.emit(CodexEvent::Resumed(Vec::new()));
+            }
+        }
+    }
+
+    fn line(&mut self, v: &Value) {
+        let line = read_line(v);
+        if line.session.is_some() {
+            self.session = line.session;
+        }
+        for event in line.events {
+            if let CodexEvent::Error(e) = &event
+                && e == SIGN_IN
+            {
+                if self.told_sign_in {
+                    continue;
+                }
+                self.told_sign_in = true;
+            }
+            self.emit(event);
+        }
+        if line.done {
+            self.finish();
+        }
+    }
+}
+
+/// Start the Claude backend for a control server on `port` with `token`, working in `cwd`. The
+/// process itself starts with the first message.
+pub fn start(claude: &Path, port: u16, token: &str, cwd: &Path, ctx: egui::Context) -> Result<CodexLink, String> {
+    let cli = crate::codex::find_cli().ok_or("filmcraft-cli was not found next to the app")?;
+    let (in_tx, in_rx) = channel::<Input>();
+    let (ui_tx, ui_rx) = channel::<CodexRequest>();
+    let (ev_tx, ev_rx) = channel::<CodexEvent>();
+    // Nobody to sign in from here: the chat is ready, and a missing sign-in shows on the first message.
+    let _ = ev_tx.send(CodexEvent::Account(Some("Claude Code".into())));
+    let _ = ev_tx.send(CodexEvent::Models { models: models(), current: Some(DEFAULT_MODEL.into()) });
+    let forward = in_tx.clone();
+    std::thread::spawn(move || {
+        while let Ok(request) = ui_rx.recv() {
+            if forward.send(Input::Ui(request)).is_err() {
+                return;
+            }
+        }
+        let _ = forward.send(Input::Closed);
+    });
+    let mut driver = Driver {
+        claude: claude.to_path_buf(),
+        cli,
+        port,
+        token: token.to_owned(),
+        cwd: cwd.to_path_buf(),
+        child: None,
+        spawned: 0,
+        session: None,
+        model: DEFAULT_MODEL.into(),
+        respawn: false,
+        busy: false,
+        told_sign_in: false,
+        inputs: in_tx,
+        events: ev_tx,
+        ctx,
+    };
+    std::thread::spawn(move || {
+        for input in in_rx {
+            match input {
+                Input::Ui(request) => driver.ui(request),
+                Input::Line(n, v) if driver.child.as_ref().is_some_and(|c| c.0 == n) => driver.line(&v),
+                Input::Exited(n, why) if driver.child.as_ref().is_some_and(|c| c.0 == n) => {
+                    driver.stop_process();
+                    if driver.busy {
+                        driver.emit(CodexEvent::Error(why.unwrap_or_else(|| STOPPED.into())));
+                        driver.finish();
+                    }
+                }
+                // A process already stopped.
+                Input::Line(..) | Input::Exited(..) => {}
+                Input::Closed => break,
+            }
+        }
+        driver.stop_process();
+    });
+    Ok(CodexLink { tx: ui_tx, rx: ev_rx })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(fixture: &str) -> Vec<Line> {
+        fixture.lines().filter(|l| !l.trim().is_empty()).map(|l| read_line(&serde_json::from_str(l).unwrap())).collect()
+    }
+
+    #[test]
+    fn claude_args_run_the_bridge_strict_without_the_token() {
+        let cli = r#"C:\Program Files\Fuse "Movie"\filmcraft-cli.exe"#;
+        let args = args(Path::new(cli), 4567, &Options::chat(Some("haiku"), Some("abc")));
+        assert_eq!(&args[..6], ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]);
+        let at = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned().unwrap_or_default();
+        let config: Value = serde_json::from_str(&at("--mcp-config")).unwrap();
+        let server = &config["mcpServers"]["fusemovie"];
+        assert_eq!(server["command"], cli);
+        assert_eq!(server["args"], json!(["mcp", "--bridge", "127.0.0.1:4567", "--agent", "chat"]));
+        assert_eq!(server["env"], json!({"FILMCRAFT_CONTROL_TOKEN": "${FILMCRAFT_CONTROL_TOKEN}"}), "Claude Code expands it from the environment");
+        assert_eq!(config["mcpServers"].as_object().map(|o| o.len()), Some(1));
+        assert!(args.iter().any(|a| a == "--strict-mcp-config"));
+        assert_eq!(at("--allowedTools"), "mcp__fusemovie");
+        assert_eq!(at("--tools"), "Read", "no shell, no edits");
+        assert_eq!(at("--permission-mode"), "dontAsk");
+        assert_eq!(at("--model"), "haiku");
+        assert_eq!(at("--resume"), "abc");
+        let prompt = at("--append-system-prompt");
+        assert!(prompt.contains(APP_NAME) && prompt.contains("`fusemovie` MCP tools") && !prompt.contains("{app}"), "{prompt}");
+        // The credential only ever travels in the environment.
+        let token = crate::codex::generate_token().unwrap();
+        assert!(!args.iter().any(|a| a.contains(&token)));
+        let defaults = super::args(Path::new("cli"), 1, &Options::chat(None, None));
+        assert!(!defaults.iter().any(|a| a == "--model" || a == "--resume"));
+    }
+
+    #[test]
+    fn claude_team_agents_add_servers_and_tools_and_may_drop_strict() {
+        let higgsfield = [("higgsfield", json!({"type": "http", "url": "https://example.com/mcp"}))];
+        let o = Options { agent: "tomadas", model: None, servers: &higgsfield, tools: &["mcp__higgsfield"], strict: false, resume: None };
+        let args = args(Path::new("cli"), 9, &o);
+        assert!(!args.iter().any(|a| a == "--strict-mcp-config"));
+        assert!(args.windows(2).any(|w| w == ["--allowedTools", "mcp__fusemovie,mcp__higgsfield"]));
+        let config = args.iter().find(|a| a.starts_with("{\"mcpServers\"")).unwrap();
+        let config: Value = serde_json::from_str(config).unwrap();
+        assert_eq!(config["mcpServers"]["higgsfield"]["type"], "http");
+        assert_eq!(config["mcpServers"]["fusemovie"]["args"][4], "tomadas");
+    }
+
+    #[test]
+    fn claude_stream_of_a_turn_reads_as_chat_events() {
+        let lines = read(include_str!("claude/fixtures/turn.jsonl"));
+        let events: Vec<CodexEvent> = lines.iter().flat_map(|l| l.events.clone()).collect();
+        assert_eq!(
+            events,
+            [
+                CodexEvent::AssistantDone { item: "msg_01-0".into(), text: "Let me look at the sequence.".into() },
+                CodexEvent::Activity("fusemovie › sequence_inspect".into()),
+                CodexEvent::Activity("fusemovie › command_run".into()),
+                CodexEvent::Error("no clip under the playhead".into()),
+                CodexEvent::AssistantDone { item: "msg_03-0".into(), text: "The sequence is empty: add clips first.".into() },
+            ]
+        );
+        assert_eq!(lines.iter().filter(|l| l.done).count(), 1);
+        assert!(lines.last().is_some_and(|l| l.done && l.session.as_deref() == Some("00000000-0000-4000-8000-000000000001")));
+    }
+
+    #[test]
+    fn claude_signed_out_says_how_to_sign_in() {
+        let lines = read(include_str!("claude/fixtures/signed-out.jsonl"));
+        let events: Vec<CodexEvent> = lines.iter().flat_map(|l| l.events.clone()).collect();
+        // The tools that failed to connect, then the sign-in hint (the driver shows it once a turn).
+        assert_eq!(events, [CodexEvent::Error(NO_TOOLS.into()), CodexEvent::Error(SIGN_IN.into()), CodexEvent::Error(SIGN_IN.into())]);
+        assert!(lines.last().is_some_and(|l| l.done));
+        // Other failures keep Claude Code's words.
+        let billing = read_line(&json!({"type": "result", "is_error": true, "result": "Credit balance is too low"}));
+        assert_eq!(billing.events, [CodexEvent::Error("Credit balance is too low".into())]);
+        assert!(read_line(&json!({"type": "result", "is_error": false, "result": "ok"})).events.is_empty());
+        assert_eq!(read_line(&json!({})), Line::default());
+    }
+
+    #[test]
+    fn claude_files_go_as_reference_paths() {
+        let m = user_message("like this", &["C:/a/look.png".into()]);
+        assert_eq!(m["type"], "user");
+        assert_eq!(m["message"]["content"][0]["text"], "like this\n\nReference file: C:/a/look.png");
+    }
+}
