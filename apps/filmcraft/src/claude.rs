@@ -41,6 +41,8 @@ pub const SIGN_IN: &str = "Claude Code is not signed in. Open a terminal, run cl
 const STOPPED: &str = "Claude Code stopped.";
 /// The editor's MCP server did not start inside Claude Code.
 const NO_TOOLS: &str = "The editor's tools did not connect to Claude Code.";
+/// The Tomadas agent tried a second paid Higgsfield call for one confirmed shot.
+const SECOND_SPEND: &str = "Stopped the Shots agent: it tried a second Higgsfield generation that was not confirmed.";
 
 /// What Claude is told about where it runs (appended to Claude Code's own system prompt).
 const INSTRUCTIONS: &str = "You are running inside {app}, a video editor, as its built-in assistant. \
@@ -167,6 +169,24 @@ struct Line {
     session: Option<String>,
     /// The turn ended (a `result`).
     done: bool,
+    /// The tools the line calls (`mcp__server__tool`).
+    tools: Vec<String>,
+}
+
+/// One confirmed shot is one paid Higgsfield call: a Tomadas process gets one. Its tool names are
+/// not published, so any `higgsfield` tool that is not plainly a read counts as one that can spend.
+fn spends_credits(tool: &str) -> bool {
+    const READS: [&str; 10] = ["get", "list", "status", "balance", "credit", "search", "model", "history", "result", "wait"];
+    tool.strip_prefix("mcp__higgsfield__").is_some_and(|t| {
+        let t = t.to_ascii_lowercase();
+        !READS.iter().any(|r| t.contains(r))
+    })
+}
+
+/// Adds the paid calls in `tools` to `spent`; true once a process has made more than one.
+fn over_one_spend(spent: &mut usize, tools: &[String]) -> bool {
+    *spent += tools.iter().filter(|t| spends_credits(t)).count();
+    *spent > 1
 }
 
 fn read_line(v: &Value) -> Line {
@@ -199,6 +219,7 @@ fn read_line(v: &Value) -> Line {
                     }
                     Some("tool_use") => {
                         let name = text(block, "name").unwrap_or_default();
+                        line.tools.push(name.clone());
                         // `mcp__server__tool` reads `server › tool`, as Codex's steps do.
                         let step = match name.strip_prefix("mcp__").and_then(|n| n.split_once("__")) {
                             Some((server, tool)) => format!("{server} › {tool}"),
@@ -278,6 +299,8 @@ struct Driver {
     /// The model changed: the next message starts a new process.
     respawn: bool,
     busy: bool,
+    /// Higgsfield calls that can spend credits, in this process (Tomadas only).
+    spends: usize,
     /// This turn already said to sign in.
     told_sign_in: bool,
     inputs: Sender<Input>,
@@ -302,6 +325,7 @@ impl Driver {
         let shots = self.agent == SHOTS_AGENT;
         let tools: &[&str] = if shots { &["mcp__higgsfield"] } else { &[] };
         let options = Options { agent: &self.agent, tools, strict: !shots, ..Options::chat(Some(&self.model), self.session.as_deref()) };
+        self.spends = 0;
         let mut cmd = Command::new(&self.claude);
         cmd.args(args(&self.cli, self.port, &options))
             .current_dir(&self.cwd)
@@ -408,6 +432,13 @@ impl Driver {
         if line.session.is_some() {
             self.session = line.session;
         }
+        if self.agent == SHOTS_AGENT && over_one_spend(&mut self.spends, &line.tools) {
+            // A second paid call was never confirmed on screen: end the process before it runs.
+            self.stop_process();
+            self.emit(CodexEvent::Error(SECOND_SPEND.into()));
+            self.finish();
+            return;
+        }
         for event in line.events {
             if let CodexEvent::Error(e) = &event
                 && e == SIGN_IN
@@ -458,6 +489,7 @@ pub fn start(claude: &Path, port: u16, token: &str, cwd: &Path, agent: &str, ctx
         model: DEFAULT_MODEL.into(),
         respawn: false,
         busy: false,
+        spends: 0,
         told_sign_in: false,
         inputs: in_tx,
         events: ev_tx,
@@ -491,6 +523,18 @@ mod tests {
 
     fn read(fixture: &str) -> Vec<Line> {
         fixture.lines().filter(|l| !l.trim().is_empty()).map(|l| read_line(&serde_json::from_str(l).unwrap())).collect()
+    }
+
+    #[test]
+    fn a_second_paid_higgsfield_call_is_refused() {
+        let call = |name: &str| json!({"type": "assistant", "message": {"id": "m", "content": [{"type": "tool_use", "name": name}]}});
+        let mut spent = 0;
+        for read in ["mcp__higgsfield__get_balance", "mcp__higgsfield__list_models", "mcp__fusemovie__timeline_get"] {
+            assert!(!over_one_spend(&mut spent, &read_line(&call(read)).tools), "{read} is free");
+        }
+        assert!(!over_one_spend(&mut spent, &read_line(&call("mcp__higgsfield__generate_video")).tools), "the confirmed shot");
+        assert!(!over_one_spend(&mut spent, &read_line(&call("mcp__higgsfield__job_status")).tools), "polling it");
+        assert!(over_one_spend(&mut spent, &read_line(&call("mcp__higgsfield__create_image")).tools), "a second paid call");
     }
 
     #[test]

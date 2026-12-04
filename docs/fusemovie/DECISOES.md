@@ -162,3 +162,15 @@ list`/`get` mostra `✔ Connected`, `! Needs authentication` ou `✘ Failed to c
 - **Rótulo de origem.** O item importado pelo Tomadas leva nos metadados `Description` = "Gerado
   por IA (Higgsfield)" (coluna padrão do painel do projeto) e `Log Note` = o prompt; ficam salvos no
   projeto.
+
+## 2026-12-04 · Uma geração paga por tomada confirmada (trava no app)
+
+A receita do Tomadas proíbe gerar mais de uma vez por tomada, mas o app não confiava só nisso. O
+`claude.rs` conta, em cada processo do Tomadas, as chamadas ao `higgsfield` que podem gastar
+créditos. Como os nomes das ferramentas não são publicados, conta toda ferramenta cujo nome não é
+claramente de leitura (`get`, `list`, `status`, `balance`, `credit`, `search`, `model`, `history`,
+`result`, `wait`). Na segunda, o processo é encerrado e a tomada vira falha (o Montador fecha o
+buraco). **Limite:** o Claude Code pode já ter começado a chamada quando a linha chega ao app; a
+trava corta o resto do turno, mas não garante que a segunda chamada não saiu. Escolhida por ser a
+mais simples sem conhecer os nomes reais; trocar por uma lista exata depois da primeira geração
+real.

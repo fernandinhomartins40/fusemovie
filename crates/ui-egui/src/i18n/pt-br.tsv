@@ -3939,3 +3939,4 @@ team.role	Reviewer	Revisor
 	Higgsfield	Higgsfield
 	Generated shots per run	Tomadas geradas por corrida
 	shots	tomadas
+	Stopped the Shots agent: it tried a second Higgsfield generation that was not confirmed.	O agente Tomadas foi parado: tentou uma segunda geração no Higgsfield que não foi confirmada.
