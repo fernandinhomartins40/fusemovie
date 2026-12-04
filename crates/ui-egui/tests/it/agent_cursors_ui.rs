@@ -24,7 +24,7 @@ impl Driver {
         let mut s = Session::default();
         s.execute("file.openDemoProject", json!({})).unwrap();
         let (tx, rx) = channel();
-        let app = FilmcraftApp::new_classic(s).with_control(rx);
+        let app = FilmcraftApp::new(s).with_control(rx);
         let mut b = Harness::builder().with_size(egui::vec2(1600.0, 980.0)).with_step_dt(1.0 / 60.0).with_max_steps(10_000);
         if wgpu {
             b = b.wgpu().with_pixels_per_point(1.0);
@@ -97,7 +97,7 @@ fn each_agent_cursor_goes_to_its_own_effect_and_stops_without_commands() {
         let cursors = &mut d.harness.state_mut().agent_cursors;
         cursors.register("montador", "Montador", t.agent[0]);
         cursors.register("grafismo", "Grafismo", t.agent[1]);
-        cursors.register("tomadas", "Tomadas", t.agent[2]);
+        cursors.register("tomadas", "Tomadas", t.agent[4]);
     }
     // nothing ran: nothing moves, nothing is drawn
     d.frames(10);
@@ -159,7 +159,11 @@ fn each_agent_cursor_goes_to_its_own_effect_and_stops_without_commands() {
     let settled = ["montador", "grafismo", "tomadas"].map(|id| d.view(id));
     d.frames(60);
     let later = ["montador", "grafismo", "tomadas"].map(|id| d.view(id));
-    assert_eq!(settled, later, "a cursor moved with no command");
+    // targets and balloons never change; the arrow only follows its place if the panels still settle
+    for (a, b) in settled.iter().zip(&later) {
+        assert_eq!((&a.place, &a.label), (&b.place, &b.label), "a target changed with no command");
+        assert!(at(a).distance(at(b)) < 6.0, "a cursor moved with no command: {:?} -> {:?}", at(a), at(b));
+    }
     for (b, s) in before.iter().zip(&settled) {
         assert_eq!(b.place, s.place, "an untagged or failed command moved a cursor");
     }
@@ -167,6 +171,9 @@ fn each_agent_cursor_goes_to_its_own_effect_and_stops_without_commands() {
     if let Some(dir) = shots {
         // Grafismo is thinking; the others show their last action
         d.harness.state_mut().agent_cursors.set_thinking("grafismo", true);
+        // the picture shows a project of its own, and not the refused command's message
+        std::sync::Arc::make_mut(&mut d.harness.state_mut().session.project).name = "Reel Marina".into();
+        d.harness.state_mut().ui.status.clear();
         d.frames(20);
         let img = d.harness.render().expect("wgpu render");
         std::fs::create_dir_all(&dir).unwrap();
