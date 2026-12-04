@@ -1,9 +1,13 @@
-//! Vector icons drawn in code on a 16×16 design grid (crisp at any DPI, recolourable, no
-//! third-party or Adobe artwork). Shapes follow NLE conventions (ripple brackets, razor blade…).
+//! Interface icons. Each `Icon` with a Lucide equivalent (ISC, `assets/icons/`, embedded by
+//! `icon_data.rs`) is drawn from that SVG: recoloured to white, rasterized by the `egui_extras`
+//! SVG loader at the exact on-screen pixel size and tinted per use. The rest (NLE-specific glyphs
+//! such as Mark In/Out or Insert/Overwrite) are vector icons drawn in code on a 16×16 grid, which
+//! also serve as the fallback if an SVG cannot be loaded. No third-party or Adobe artwork.
 
 use egui::epaint::{PathShape, PathStroke};
 use egui::{Color32, Painter, Pos2, Rect, Stroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Icon {
@@ -127,6 +131,148 @@ pub enum Icon {
     Moon,
     /// Colour parameters: pick a colour from the Program monitor (a pipette).
     Eyedropper,
+    /// History: a clock with a counter-clockwise arrow.
+    History,
+}
+
+/// The Lucide icon drawn for `icon`, if there is one.
+fn lucide(icon: Icon) -> Option<&'static str> {
+    use Icon::*;
+    Some(match icon {
+        Selection => "mouse-pointer-2",
+        TrackSelectFwd => "chevrons-right",
+        TrackSelectBack => "chevrons-left",
+        Ripple => "arrow-right-from-line",
+        Rolling => "arrows-from-axis-horizontal",
+        RateStretch => "gauge",
+        Remix => "shuffle",
+        Razor => "scissors",
+        Slip => "move-horizontal",
+        Slide => "arrow-left-right",
+        Pen => "pen-tool",
+        Rectangle => "rectangle-horizontal",
+        Ellipse => "circle",
+        Hand => "hand",
+        Zoom => "zoom-in",
+        Type => "type",
+        Play => "play",
+        Pause => "pause",
+        StepBack => "step-back",
+        StepFwd => "step-forward",
+        GoToIn => "skip-back",
+        GoToOut => "skip-forward",
+        PrevEdit => "arrow-left-to-line",
+        NextEdit => "arrow-right-to-line",
+        Marker => "bookmark",
+        Camera => "camera",
+        Loop => "repeat",
+        Wrench => "wrench",
+        Plus => "plus",
+        Eye => "eye",
+        EyeOff => "eye-off",
+        Speaker => "volume-2",
+        Mute => "volume-x",
+        Lock => "lock",
+        Unlock => "lock-open",
+        SyncLock => "refresh-cw",
+        Mic => "mic",
+        Folder => "folder",
+        Film => "film",
+        Sequence => "clapperboard",
+        Audio => "audio-lines",
+        Image => "image",
+        Search => "search",
+        ListView => "list",
+        IconView => "layout-grid",
+        Freeform => "layout-dashboard",
+        NewItem => "file-plus",
+        Trash => "trash",
+        Home => "house",
+        Workspaces => "panels-top-left",
+        Hamburger => "menu",
+        ChevronDown => "chevron-down",
+        ChevronRight => "chevron-right",
+        ChevronLeft => "chevron-left",
+        Magnet => "magnet",
+        Link => "link",
+        ExternalLink => "external-link",
+        Keyframe => "diamond",
+        Stopwatch => "timer",
+        History => "rotate-ccw-clock",
+        Fx => "wand-sparkles",
+        Reset => "rotate-ccw",
+        Close => "x",
+        Fullscreen => "maximize",
+        Export => "share",
+        Import => "download",
+        Gear => "settings",
+        Info => "info",
+        Captions => "captions",
+        Adjust => "sliders-horizontal",
+        Nest => "layers",
+        Undo => "undo-2",
+        Redo => "redo-2",
+        Bell => "bell",
+        Chat => "message-square",
+        Globe => "globe",
+        Code => "code",
+        Sparkle => "sparkles",
+        Grid => "grid-2x2",
+        Square => "square",
+        Proxy => "scan",
+        Offline => "unlink",
+        SortIcons => "arrow-down-wide-narrow",
+        Automate => "list-video",
+        Star => "star",
+        ArrowUp => "arrow-up",
+        Drive => "hard-drive",
+        Network => "network",
+        Clock => "clock",
+        Monitor => "monitor",
+        Sun => "sun",
+        Moon => "moon",
+        Eyedropper => "pipette",
+        MarkIn | MarkOut | Insert | Overwrite | Lift | Extract | TrackMaskBack | TrackMaskBackFrame | TrackMaskFwdFrame | TrackMaskFwd => return None,
+    })
+}
+
+fn white_icons() -> &'static craft_ui::icons::SvgIconSet {
+    static SET: OnceLock<craft_ui::icons::SvgIconSet> = OnceLock::new();
+    SET.get_or_init(|| {
+        let style = craft_ui::icons::SvgStyle { current_color: "#ffffff", stroke_width: Some("1.75") };
+        craft_ui::icons::SvgIconSet::new(crate::icon_data::ICONS, style, "bytes://fusemovie-icons/", "square")
+    })
+}
+
+/// Paint the Lucide SVG `name` tinted `color`, a square centred in `rect`; false if it could not
+/// be loaded (the caller then draws the in-code icon).
+fn paint_svg(painter: &Painter, rect: Rect, name: &str, color: Color32) -> bool {
+    let set = white_icons();
+    if !set.contains(name) {
+        return false;
+    }
+    let ctx = painter.ctx();
+    // Idempotent: installs only the loaders a context lacks (tests and the app share this path).
+    egui_extras::install_image_loaders(ctx);
+    let egui::ImageSource::Bytes { uri, bytes } = set.source(name) else {
+        return false;
+    };
+    let side = rect.width().min(rect.height());
+    let px = (side * ctx.pixels_per_point()).round();
+    if !(1.0..=1024.0).contains(&px) {
+        return false;
+    }
+    let hint = egui::SizeHint::Size { width: px as u32, height: px as u32, maintain_aspect_ratio: true };
+    ctx.include_bytes(uri.clone(), bytes);
+    match ctx.try_load_texture(&uri, egui::TextureOptions::LINEAR, hint) {
+        Ok(egui::load::TexturePoll::Ready { texture }) => {
+            let r = Rect::from_center_size(rect.center(), vec2(side, side));
+            let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+            painter.image(texture.id, r, uv, color);
+            true
+        }
+        _ => false,
+    }
 }
 
 pub struct Pen16<'a> {
@@ -238,8 +384,16 @@ impl Pen16<'_> {
     }
 }
 
-/// Paint `icon` centred in `rect`.
+/// Paint `icon` centred in `rect`: its Lucide SVG where it has one, else the in-code drawing.
 pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
+    if lucide(icon).is_some_and(|name| paint_svg(painter, rect, name, color)) {
+        return;
+    }
+    paint_drawn(painter, rect, icon, color);
+}
+
+/// Paint the in-code drawing of `icon` centred in `rect`.
+fn paint_drawn(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
     let pen = Pen16 { painter, rect, color, width: 1.25 };
     use Icon::*;
     match icon {
@@ -566,7 +720,7 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             pen.closed(&[(8.0, 6.0), (14.0, 6.0), (14.0, 10.0), (8.0, 10.0)]);
         }
         Keyframe => pen.fill(&[(8.0, 3.0), (13.0, 8.0), (8.0, 13.0), (3.0, 8.0)]),
-        Stopwatch => {
+        Stopwatch | History => {
             pen.circle(8.0, 9.0, 5.0);
             pen.line(&[(8.0, 9.0), (8.0, 6.0)]);
             pen.line(&[(6.5, 2.0), (9.5, 2.0)]);
@@ -826,6 +980,7 @@ mod tests {
     use egui::epaint::{ColorMode, Shape};
 
     const ALL: &[Icon] = &[
+        History,
         Monitor,
         Sun,
         Moon,
@@ -938,7 +1093,7 @@ mod tests {
         let mut shapes = Vec::new();
         for _ in 0..2 {
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-                paint(ui.painter(), Rect::from_min_size(pos2(10.3, 7.7), vec2(size, size)), icon, Color32::WHITE);
+                paint_drawn(ui.painter(), Rect::from_min_size(pos2(10.3, 7.7), vec2(size, size)), icon, Color32::WHITE);
             });
             out.textures_delta.clear();
             shapes = out.shapes.into_iter().map(|c| c.shape).collect();
@@ -1005,5 +1160,25 @@ mod tests {
                 assert!((g1 - g2).abs() < 1e-3 && g1 >= 2.0, "{ppp}x size {size}: gaps {g1} and {g2} px");
             }
         }
+    }
+
+    /// Every Lucide name the map uses is embedded, and painting one draws a texture, not paths.
+    #[test]
+    fn lucide_icons_are_embedded_and_drawn_as_images() {
+        for &icon in ALL {
+            if let Some(name) = lucide(icon) {
+                assert!(white_icons().contains(name), "{icon:?}: {name}.svg is not embedded");
+            }
+        }
+        let ctx = egui::Context::default();
+        let mut shapes = Vec::new();
+        for _ in 0..2 {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                paint(ui.painter(), Rect::from_min_size(pos2(4.0, 4.0), vec2(16.0, 16.0)), Icon::Play, Color32::WHITE);
+            });
+            out.textures_delta.clear();
+            shapes = out.shapes.into_iter().map(|c| c.shape).collect();
+        }
+        assert!(shapes.iter().any(|s| matches!(s, Shape::Mesh(m) if m.texture_id != egui::TextureId::default())), "Play was not drawn from its SVG");
     }
 }
