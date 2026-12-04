@@ -959,10 +959,10 @@ fn appearance_defaults_and_legacy_theme_migrate() {
     assert_eq!(Preferences::load(&path).appearance, settings::AppearancePrefs::default());
     std::fs::write(&path, r#"{"appearance":{"colorTheme":"neon","appearanceMode":7,"darkTheme":"light"}}"#).unwrap();
     assert_eq!(Preferences::load(&path).appearance, settings::AppearancePrefs::default());
-    // a file with a mode keeps it
+    // a file with a mode keeps it; being older than v3, its dark theme becomes Studio
     std::fs::write(&path, r#"{"appearance":{"colorTheme":"darkest","appearanceMode":"auto","lightTheme":"light","darkTheme":"dark"}}"#).unwrap();
     let a = Preferences::load(&path).appearance;
-    assert_eq!((a.appearance_mode.as_str(), a.shown_theme(Some(true)), a.shown_theme(Some(false)), a.shown_theme(None)), ("auto", "light", "dark", "dark"));
+    assert_eq!((a.appearance_mode.as_str(), a.shown_theme(Some(true)), a.shown_theme(Some(false)), a.shown_theme(None)), ("auto", "light", "studio", "studio"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
