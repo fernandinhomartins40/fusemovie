@@ -104,6 +104,14 @@ pub struct HostHooks {
     pub claude: Option<crate::codex_panel::CodexStartFn>,
     /// Opens one model process per team agent ([`crate::team`]). Without it the team is not available.
     pub team: Option<crate::team::TeamStartFn>,
+    /// Settings › Plugins › Higgsfield ([`crate::team::shots`]): `false` reads whether Claude Code
+    /// has the user's `higgsfield` server signed in, `true` adds it and runs Claude Code's own
+    /// sign-in (only on the user's click). Answers on the channel. Without it Higgsfield is not
+    /// connected.
+    pub higgsfield: Option<crate::team::shots::HiggsfieldFn>,
+    /// The HTTP GET behind `media.importUrl`, called on a worker thread. Without it the command
+    /// says downloads are not available.
+    pub fetch: Option<crate::team::shots::FetchFn>,
 }
 
 /// What [`HostHooks::clipboard_media`] found on the system clipboard.

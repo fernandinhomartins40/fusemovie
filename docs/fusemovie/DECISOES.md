@@ -120,3 +120,45 @@ trilha V1 depois do Montador: desfaça essa primeiro" em vez de apagar o trabalh
 importados no painel do projeto e mudanças fora das trilhas não voltam por agente (use Desfazer).
 Escolhido por ser o mais simples correto com edições intercaladas: não refaz comandos nem depende da
 ordem do histórico global.
+
+## 2026-12-04 · Agente Tomadas e Higgsfield (A2 · T5)
+
+Fonte do `claude mcp`: <https://code.claude.com/docs/en/mcp>, conferida em 2026-12-04. O `claude mcp
+list`/`get` mostra `✔ Connected`, `! Needs authentication` ou `✘ Failed to connect`; o
+`claude mcp login <nome>` roda o OAuth do servidor fora do `/mcp`.
+
+- **Onde fica.** Configurações › Plug-ins › grupo "Higgsfield": o estado (conectado / não conectado /
+  créditos insuficientes), o botão "Conectar Higgsfield" e "Tomadas geradas por corrida"
+  (`plugins.higgsfieldShotsPerRun`, padrão 5, de 1 a 20). Não há página de IA nas preferências, e
+  criar uma categoria nova mexia na ordem das categorias testada pelo engine.
+- **Conexão.** O estado vem de `claude mcp get higgsfield` (conectado = uma linha com "Connected" sem
+  "Failed"). "Conectar Higgsfield" roda, só no clique, `claude mcp add --scope user --transport http
+  higgsfield https://mcp.higgsfield.ai/mcp` (quando falta) e depois `claude mcp login higgsfield`,
+  que abre o navegador pelo próprio Claude Code; o Fusemovie não vê senha nem token. Sem navegador
+  local, o `login` pede para colar a URL num terminal: aí a conexão falha com a mensagem do Claude
+  Code e o usuário roda o mesmo comando num terminal.
+- **Créditos insuficientes.** O app não consulta saldo (não há como sem gastar nem sem as
+  ferramentas, que só existem depois do login). O estado vira "créditos insuficientes" quando o
+  Tomadas informa `team.shot {failed, credits: true}`; vale até a próxima verificação. Nesse estado
+  `TeamStart::shots` é desligado.
+- **Preço.** O custo de uma geração não é conhecível sem gastar nem sem as ferramentas. O diálogo
+  mostra "Custo conforme o seu plano Higgsfield".
+- **Confirmação e limite garantidos pelo app.** O processo do Tomadas só abre depois do "Gerar", e é
+  um processo por tomada confirmada, encerrado quando o turno dele acaba (tomada na linha do tempo
+  ou falha). O app abre no máximo `plugins.higgsfieldShotsPerRun` processos por corrida; as tomadas
+  além do limite, as puladas e as que falham passam para o Montador como tarefa "feche o buraco"
+  (só em V1; um buraco em V2 é só uma camada a menos). "Não perguntar nesta corrida" vale para a
+  resposta dada (Gerar ou Pular). O Tomadas só entra com o provedor Claude; com Codex,
+  `TeamStart::shots` vira falso no `team::start`.
+- **Comandos novos (só no app, pelo canal de controle).** `team.shot {progress?, failed?, credits?}`
+  (o Tomadas informa o andamento; o cursor verde vai para o buraco) e `media.importUrl {url, name?}`:
+  só `https://`, nome simples terminado em `.mp4/.mov/.m4v/.webm` (sem `..`, barras ou `:`), tipo
+  `video/*` ou `application/octet-stream`, começo de arquivo de vídeo (caixa ISO/QuickTime ou
+  WebM), no máximo 512 MiB, dentro de 80 s (o bridge espera 90 s), nunca sobrescreve
+  (`nome-2.mp4`), e não deixa arquivo parcial. O projeto precisa estar salvo (a pasta `Media` é ao
+  lado do `.fcproj`); sem isso as tomadas não são oferecidas. O download roda no app desktop
+  (`ureq` + rustls, o mesmo cliente do `filmcraft-speech`), porque o `filmcraft-ui-egui` também
+  compila para a web.
+- **Rótulo de origem.** O item importado pelo Tomadas leva nos metadados `Description` = "Gerado
+  por IA (Higgsfield)" (coluna padrão do painel do projeto) e `Log Note` = o prompt; ficam salvos no
+  projeto.

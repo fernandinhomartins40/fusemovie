@@ -122,6 +122,7 @@ pub(crate) fn edit_label(command: &str) -> Option<&'static str> {
     Some(match (area, command) {
         (_, "file.import" | "mediaBrowser.import") => tl!("Importing"),
         (_, "timeline.place" | "source.insert" | "source.overwrite") => tl!("Placing a clip"),
+        (_, "team.shot") => tl!("Generating a shot"),
         (_, "timeline.razor") => tl!("Cutting"),
         (_, "transcript.createCaptions") | ("captions", _) => tl!("Captions"),
         (_, c) if c.contains("Transition") => tl!("Transition"),
@@ -236,7 +237,8 @@ pub fn observe(app: &mut FilmcraftApp, ctx: &Context, agent: Option<&str>, metho
                     (Some(Place::Layer { clip: n("clip"), layer: n("layer") }), label)
                 }
                 (Some(label), _) => {
-                    let spot = spot_in(app, args).unwrap_or(Spot { time: app.session.playhead(), track: None });
+                    // a command may answer its place (`team.shot`: the shot's gap)
+                    let spot = spot_in(app, args).or_else(|| spot_in(app, result)).unwrap_or(Spot { time: app.session.playhead(), track: None });
                     (Some(Place::Timeline(spot)), label)
                 }
                 (None, _) => (None, tl!("Looking at the project")),

@@ -424,11 +424,19 @@ impl TimelinePrefs {
     }
 }
 
-/// Settings ▸ Plugins.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+/// Settings ▸ Plugins (and the Higgsfield connection of the Tomadas agent).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PluginPrefs {
     pub developer_mode: bool,
+    /// Most shots the Tomadas agent may generate on Higgsfield in one team run.
+    pub higgsfield_shots_per_run: u32,
+}
+
+impl Default for PluginPrefs {
+    fn default() -> Self {
+        Self { developer_mode: false, higgsfield_shots_per_run: 5 }
+    }
 }
 
 /// Indeterminate Media Timebase choices → frame rates.

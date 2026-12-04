@@ -35,6 +35,8 @@ pub const MAX_REVIEWS: usize = 2;
 const MAX_EDITS: usize = 5000;
 const MAX_TEXT: usize = 2000;
 
+pub mod shots;
+
 /// Commands that change no track, which a team agent may run without naming one.
 const LANE_FREE: [&str; 6] = ["playhead.", "timeline.select", "timeline.deselect", "file.import", "transcript.generate", "jobs."];
 
@@ -318,6 +320,7 @@ struct Run {
     tasks: Vec<TaskState>,
     agents: Vec<Agent>,
     reviews: usize,
+    shots: shots::ShotRun,
 }
 
 struct Edit {
@@ -332,6 +335,8 @@ pub struct Team {
     edits: Vec<Edit>,
     overflow: bool,
     hold_until: HashMap<String, f64>,
+    /// The Higgsfield account and downloads (the Tomadas agent).
+    pub higgsfield: shots::Higgsfield,
 }
 
 impl Team {
@@ -350,7 +355,7 @@ impl Team {
 // ---- the API for the screen ----------------------------------------------------------------------
 
 /// Start a run: opens the Director, which answers the plan. Errors say why nothing started.
-pub fn start(app: &mut FilmcraftApp, s: TeamStart) -> Result<(), String> {
+pub fn start(app: &mut FilmcraftApp, mut s: TeamStart) -> Result<(), String> {
     if app.team.locked() {
         return Err(tl!("The team is already working.").into());
     }
@@ -366,6 +371,8 @@ pub fn start(app: &mut FilmcraftApp, s: TeamStart) -> Result<(), String> {
     if app.hooks.team.is_none() {
         return Err(tl!("The agent team is not available here.").into());
     }
+    // the Tomadas agent runs on Claude, with a connected Higgsfield account that has credits
+    s.shots &= s.provider == Provider::Claude && shots::available(app);
     for r in Role::ALL {
         app.agent_cursors.unregister(r.id());
     }
@@ -373,7 +380,7 @@ pub fn start(app: &mut FilmcraftApp, s: TeamStart) -> Result<(), String> {
     app.team.overflow = false;
     app.team.hold_until.clear();
     let prompt = director_prompt(&s);
-    app.team.run = Some(Run { start: s, stage: Stage::Planning, plan: None, tasks: Vec::new(), agents: Vec::new(), reviews: 0 });
+    app.team.run = Some(Run { start: s, stage: Stage::Planning, plan: None, tasks: Vec::new(), agents: Vec::new(), reviews: 0, shots: Default::default() });
     let i = match launch(app, Role::Director) {
         Ok(i) => i,
         Err(e) => {
@@ -645,6 +652,9 @@ pub(crate) fn after(app: &mut FilmcraftApp, req: &ControlRequest, before: Option
     } else {
         app.team.edits.push(Edit { agent: id.to_string(), before: b.project, after: now });
     }
+    if role == Role::Shots {
+        shots::placed(app);
+    }
     let until = app.now() + crate::create_ai::PACE;
     app.team.hold_until.insert(id.to_string(), until);
     reply
@@ -773,8 +783,9 @@ fn task_prompt(run: &Run, role: Role, j: usize) -> String {
         let gaps: Vec<String> = run
             .plan
             .iter()
-            .flat_map(|p| &p.tarefas)
-            .filter(|t| t.role() == Some(Role::Shots))
+            .flat_map(|p| p.tarefas.iter().enumerate())
+            .filter(|(j, t)| t.role() == Some(Role::Shots) && !run.shots.gave_up.contains(j))
+            .map(|(_, t)| t)
             .filter_map(|t| Some(format!("- leave {} empty from {} s for {} s", t.onde.as_ref()?.trilha, t.onde.as_ref()?.tempo, t.duracao_s?)))
             .collect();
         if !gaps.is_empty() {
@@ -794,6 +805,13 @@ fn launch(app: &mut FilmcraftApp, role: Role) -> Result<usize, String> {
     let color = role.color(&app.tokens);
     app.agent_cursors.register(role.id(), role.name(), color);
     let Some(run) = app.team.run.as_mut() else { return Err(tl!("The team is not working.").into()) };
+    // a Tomadas process per shot: the next one takes the agent's place
+    if let Some(i) = run.agents.iter().position(|a| a.role == role) {
+        if let Some(a) = run.agents.get_mut(i) {
+            (a.link, a.state) = (Some(link), AgentState::Waiting);
+        }
+        return Ok(i);
+    }
     run.agents.push(Agent { role, link: Some(link), state: AgentState::Waiting, busy: false, step: None, last: String::new(), task: None });
     Ok(run.agents.len() - 1)
 }
@@ -871,6 +889,20 @@ pub(crate) fn tick(app: &mut FilmcraftApp) {
                 a.step = crate::codex_panel::stage_tag(&text).or(a.step);
                 a.last = text;
             }
+            // a Tomadas failure is the shot's: it turns red and the run goes on
+            CodexEvent::Error(why) if role == Role::Shots => {
+                if let Some(run) = app.team.run.as_mut() {
+                    shots::failed(run, &why);
+                }
+            }
+            CodexEvent::Exited(why) if role == Role::Shots => {
+                a.busy = false;
+                app.agent_cursors.set_thinking(id, false);
+                if let Some(run) = app.team.run.as_mut() {
+                    shots::failed(run, if why.is_empty() { tl!("the model stopped") } else { &why });
+                }
+                turn_done(app, i);
+            }
             CodexEvent::Error(why) | CodexEvent::Exited(why) => {
                 let why = if why.is_empty() { tl!("the model stopped").to_string() } else { why };
                 a.state = AgentState::Error(why.clone());
@@ -926,10 +958,18 @@ fn turn_done(app: &mut FilmcraftApp, i: usize) {
             }
         }
         _ => {
-            if let Some(j) = a.task.take()
+            let task = a.task.take();
+            if role == Role::Shots {
+                // the shot's process ends with its shot
+                a.link = None;
+            }
+            if let Some(j) = task
                 && let Some(t) = run.tasks.get_mut(j)
             {
                 *t = TaskState::Done;
+                if role == Role::Shots {
+                    shots::finished(run, j);
+                }
             }
         }
     }
@@ -947,10 +987,20 @@ fn dispatch(app: &mut FilmcraftApp) {
         .filter(|(j, t)| run.tasks.get(*j) == Some(&TaskState::Pending) && t.depende_de.iter().all(done))
         .filter_map(|(j, t)| Some((j, t.role()?)))
         .collect();
+    // shots start only once the user confirmed them, within the run's limit
+    let shot_tasks: Vec<usize> = ready.iter().filter(|(_, r)| *r == Role::Shots).map(|(j, _)| *j).collect();
+    let go = if shot_tasks.is_empty() { Vec::new() } else { shots::gate(app, &shot_tasks) };
     for (j, role) in ready {
+        if role == Role::Shots && !go.contains(&j) {
+            continue;
+        }
         let Some(run) = app.team.run.as_ref() else { return };
         let i = match run.agents.iter().position(|a| a.role == role) {
             Some(i) if run.agents.get(i).is_some_and(|a| a.busy) => continue,
+            Some(i) if run.agents.get(i).is_some_and(|a| a.link.is_none()) => match launch(app, role) {
+                Ok(i) => i,
+                Err(e) => return fail(app, e),
+            },
             Some(i) => i,
             None => match launch(app, role) {
                 Ok(i) => i,
@@ -962,6 +1012,9 @@ fn dispatch(app: &mut FilmcraftApp) {
         if let (Some(t), Some(a)) = (run.tasks.get_mut(j), run.agents.get_mut(i)) {
             *t = TaskState::Running;
             a.task = Some(j);
+        }
+        if role == Role::Shots {
+            shots::started(run, j);
         }
         send(app, i, text);
         if !app.team.locked() {
@@ -1000,9 +1053,12 @@ fn dispatch(app: &mut FilmcraftApp) {
 
 /// Every frame: the run moves on and, while it works, the editor is locked.
 pub(crate) fn show(app: &mut FilmcraftApp, ctx: &egui::Context) {
+    shots::poll(app, ctx);
     tick(app);
+    shots::paint(app, ctx);
     if app.team.locked() {
         crate::create_ai::lock(app, ctx);
+        shots::dialog(app, ctx);
     }
 }
 

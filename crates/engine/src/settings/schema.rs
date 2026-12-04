@@ -80,7 +80,7 @@ pub enum Row {
         command: &'static str,
     },
     /// A page section the frontend draws itself (`labelColors`, `memoryInfo`, `mediaCacheInfo`,
-    /// `outputMapping`).
+    /// `outputMapping`, `higgsfield`).
     Custom(&'static str),
 }
 
@@ -545,6 +545,10 @@ pub(super) static CATEGORIES: &[Category] = &[
         rows: &[
             Row::Group("Plugins", &[b("plugins.developerMode", "Enable developer mode", false)]),
             Row::Note("No plugins are installed. Changes will take effect the next time you start {app}."),
+            Row::Group(
+                "Higgsfield",
+                &[Row::Custom("higgsfield"), f("plugins.higgsfieldShotsPerRun", "Generated shots per run", int(1.0, 20.0, "shots"), true)],
+            ),
         ],
     },
     Category {
