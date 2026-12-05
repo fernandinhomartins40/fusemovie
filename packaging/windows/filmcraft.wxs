@@ -14,6 +14,9 @@
   <?ifndef HasClaude ?>
   <?define HasClaude=0 ?>
   <?endif?>
+  <?ifndef HasNode ?>
+  <?define HasNode=0 ?>
+  <?endif?>
   <?ifndef HasCraftFontLicences ?>
   <?define HasCraftFontLicences=0 ?>
   <?endif?>
@@ -32,7 +35,11 @@
 
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="CraftSuiteFolder" Name="$(var.Company)">
-        <Directory Id="INSTALLFOLDER" Name="$(var.ProductName)" />
+        <Directory Id="INSTALLFOLDER" Name="$(var.ProductName)">
+          <?if $(var.HasNode) = 1 ?>
+          <Directory Id="NodeFolder" Name="node" />
+          <?endif?>
+        </Directory>
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
@@ -44,6 +51,9 @@
       <ComponentGroupRef Id="CraftFontLicences" />
       <?endif?>
       <ComponentGroupRef Id="FilmcraftFiles" />
+      <?if $(var.HasNode) = 1 ?>
+      <ComponentGroupRef Id="NodeFiles" />
+      <?endif?>
     </Feature>
 
     <!-- The setup wizard: WixUI_InstallDir without its licence page (the code is MIT OR
@@ -75,6 +85,13 @@
     <?if $(var.HasCraftFontLicences) = 1 ?>
     <ComponentGroup Id="CraftFontLicences" Directory="INSTALLFOLDER">
       <Files Include="$(var.DocsDir)\**" />
+    </ComponentGroup>
+    <?endif?>
+    <?if $(var.HasNode) = 1 ?>
+    <!-- Motion graphics (HyperFrames): Node.js (MIT, its LICENSE included) with npm and npx, in node\
+         beside the app, staged by package.ps1 -NodeDir (apps/filmcraft/src/motion.rs). -->
+    <ComponentGroup Id="NodeFiles" Directory="NodeFolder">
+      <Files Include="$(var.BinDir)\node\**" />
     </ComponentGroup>
     <?endif?>
     <ComponentGroup Id="FilmcraftFiles" Directory="INSTALLFOLDER">

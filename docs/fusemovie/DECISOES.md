@@ -192,3 +192,69 @@ Com isso, as pendências comerciais acima (Anthropic, OpenAI, Higgsfield) deixam
   (`claude auth login --claudeai`); o navegador e a conta são do Claude Code. O app só confere se o
   arquivo de login (`.credentials.json`) existe, nunca o lê, e espera até 10 minutos. **Sair** roda
   `claude auth logout`.
+
+## 2026-12-05 · Motion graphics com HyperFrames (decisão do dono)
+
+O Claude Code e o Codex do painel da IA fazem motion graphics (títulos animados, aberturas, lower
+thirds, legendas e gráficos animados) com o **HyperFrames** (heygen-com/hyperframes, Apache-2.0): a
+IA escreve uma composição HTML animada, o CLI do HyperFrames renderiza um MP4 (Chrome headless e
+depois FFmpeg) e a IA importa o MP4 com `media_import` e o põe na timeline com os comandos do editor.
+
+- **Skills:** `hyperframes` e `hyperframes-cli` do commit `e40861cbb219ba6c93e7a190a871566a41be5913`
+  (CLI 0.10.15), sem alterações, em `apps/filmcraft/vendor/hyperframes/` com `LICENSE` e `NOTICE`.
+  Ficaram de fora `media-use`, `figma`, os testes e as fontes `.woff2` do preset `code-editorial`
+  (fontes não entram neste repositório). Vão embutidas no app (`apps/filmcraft/src/skills.rs`) e são
+  escritas, só o que mudou, onde cada CLI documenta que lê skills de projeto: o Claude Code em
+  `%APPDATA%\Fusemovie\claude\.claude\skills` (a pasta de trabalho do processo; `.claude` é caminho
+  protegido, a IA não o edita) e o Codex em `<pasta Motion>\.agents\skills`. A doc do Claude Code não
+  diz se `CLAUDE_CONFIG_DIR` muda a pasta de skills do usuário, e a do Codex não cita
+  `$CODEX_HOME/skills`; por isso não usamos `claude-home\skills` nem `codex-home\skills`. Erro de
+  escrita vira aviso no log.
+- **Pasta Motion:** `<pasta do projeto>\Motion` quando o projeto está salvo; sem projeto salvo,
+  `%APPDATA%\Fusemovie\motion`, e a IA sugere salvar e começar outra conversa. O painel avisa o
+  backend do projeto aberto; o Claude passa a usar a pasta nova na mensagem seguinte (mesma sessão);
+  o Codex, na conversa seguinte.
+- **Permissões do Claude Code** (continua `--permission-mode dontAsk`; o que não está liberado é
+  recusado): `--tools Read,Bash,PowerShell,Edit,Write,Skill` (PowerShell só no Windows, onde é o shell
+  principal); `--allowedTools` com `Bash(...)` e `PowerShell(...)` só para
+  `node "<skills>/hyperframes/scripts/plugin-cli.mjs" *` (o lançador das skills, pelo caminho exato,
+  com barras normais e invertidas), `npx hyperframes *` e `ffprobe *` (as skills conferem o MP4 com
+  ele); `Edit` e `Write` só em `//c/.../Motion/**`; `Skill(hyperframes)` e `Skill(hyperframes-cli)`;
+  e `--add-dir <pasta Motion>`. **Desvio do pedido:** a cwd do processo continua sendo a pasta do app,
+  não a pasta Motion, para que um `.claude/settings.json` deixado na pasta de um projeto não libere
+  ferramentas. Risco que fica: o `--add-dir` carrega skills de `<Motion>\.claude\skills`, e o
+  `allowed-tools` de uma skill plantada ali vale durante o turno dela.
+- **Permissões do Codex:** com projeto, a conversa roda com `cwd` na pasta Motion,
+  `sandbox: workspace-write`, `approvalPolicy: never`, rede liberada
+  (`sandbox_workspace_write.network_access`, para o npx baixar o CLI e o HyperFrames baixar o Chrome),
+  escrita também em `%USERPROFILE%\.cache\hyperframes` e `%LOCALAPPDATA%\npm-cache`, e o ambiente
+  dos comandos por `shell_environment_policy.set` (chaves passadas no `config` do `thread/start`). O
+  Codex tem shell livre dentro do sandbox; o limite é o sandbox e as instruções. Se o Chrome não
+  abrir dentro do sandbox no Windows, fica para o teste real.
+- **Node.js:** o app procura `FILMCRAFT_NODE`, depois `node\node.exe` ao lado do app, depois o
+  `PATH`, e põe a pasta do Node (e a do FFmpeg) na frente do `PATH` dos dois processos. O workflow
+  baixa o zip oficial `node-v26.14.0-win-x64.zip` (SHA-256 fixo, conferido também no
+  `SHASUMS256.txt`) e o `package.ps1 -NodeDir` instala `node.exe`, `npm`/`npx` (`node_modules\npm`,
+  `npm.cmd`, `npx.cmd`) e o `LICENSE` em `node\`. **Pendente do dono:** o Node é MIT, mas o npm (que o
+  npx e o lançador das skills exigem) é **Artistic-2.0**, fora da lista de licenças da casa; o passo
+  do workflow só roda com a variável do repositório `FUSEMOVIE_BUNDLE_NODE=1`. Sem Node, o painel
+  avisa e as instruções dizem que motion graphics não estão disponíveis.
+- **CLI do HyperFrames:** não vai no instalador. O npx baixa `hyperframes@0.10.15` na primeira vez
+  (fixado por `HYPERFRAMES_STANDALONE_CLI_VERSION`). Assim a dependência opcional `sharp` e a
+  `@img/sharp-libvips-*` (LGPL-3.0) não entram no instalador. Dependências diretas do CLI
+  conferidas: MIT e Apache-2.0.
+- **FFmpeg:** obrigatório para renderizar (com libx264 ou um encoder H.264 de GPU) e **nunca**
+  embutido (AGENTS.md §2). O app procura `HYPERFRAMES_FFMPEG_PATH`/`HYPERFRAMES_FFPROBE_PATH`, o
+  `PATH`, `%LOCALAPPDATA%\Microsoft\WinGet\Links` e `...\WinGet\Packages\Gyan.FFmpeg*\*\bin`, e passa
+  os dois caminhos ao processo da IA. Sem FFmpeg, o painel mostra o aviso e o botão **Instalar
+  FFmpeg**, que abre uma janela do PowerShell com `winget install --id Gyan.FFmpeg -e
+  --accept-source-agreements --accept-package-agreements` (pausa se der erro); o app procura de novo
+  a cada 3 s por 30 minutos. O Claude pega o FFmpeg novo na mensagem seguinte; o Codex, na conversa
+  seguinte.
+- **Telemetria desligada:** os processos recebem `HYPERFRAMES_NO_TELEMETRY=1` e `DO_NOT_TRACK=1` (as
+  variáveis de opt-out que o CLI lê) e `HYPERFRAMES_NO_UPDATE_CHECK=1`. As instruções proíbem
+  `events`, `feedback`, `telemetry`, `auth`, `share`, `publish`, `cloud`, `upgrade`, `preview` e
+  `play`, e mandam pular as notas de uso das skills.
+- **Primeira vez:** o npx baixa o CLI do npm, o HyperFrames baixa o Chrome fixado para
+  `%USERPROFILE%\.cache\hyperframes`, e é preciso ter FFmpeg. Nada disso foi rodado no
+  desenvolvimento.

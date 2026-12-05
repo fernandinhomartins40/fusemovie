@@ -30,7 +30,11 @@ param(
   [string] $CodexDir = $env:FILMCRAFT_CODEX_DIR,
   # A folder holding Claude Code's claude.exe (npm @anthropic-ai/claude-code-win32-x64), for the
   # Claude provider. Without it, the app uses a Claude Code found on PATH.
-  [string] $ClaudeDir = $env:FILMCRAFT_CLAUDE_DIR
+  [string] $ClaudeDir = $env:FILMCRAFT_CLAUDE_DIR,
+  # A folder holding Node.js for motion graphics (HyperFrames): node.exe, npm.cmd, npx.cmd,
+  # node_modules\npm and LICENSE, from the official win zip. Without it, the app uses a Node.js
+  # found on PATH.
+  [string] $NodeDir = $env:FILMCRAFT_NODE_DIR
 )
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -124,6 +128,23 @@ if ($ClaudeDir) {
   Write-Output "bundling Claude Code"
 }
 
+# Motion graphics: Node.js in node\ beside filmcraft.exe, where the app looks after FILMCRAFT_NODE
+# (apps/filmcraft/src/motion.rs). npx fetches the HyperFrames CLI on first use: it is not bundled.
+$HasNode = 0
+if ($NodeDir) {
+  foreach ($f in 'node.exe', 'npx.cmd', 'LICENSE', 'node_modules\npm\bin\npx-cli.js') {
+    if (-not (Test-Path (Join-Path $NodeDir $f))) { throw "-NodeDir has no ${f}: $NodeDir" }
+  }
+  $NodeStage = Join-Path $Stage 'node'
+  New-Item -ItemType Directory -Force -Path $NodeStage | Out-Null
+  foreach ($f in 'node.exe', 'npm', 'npm.cmd', 'npx', 'npx.cmd', 'LICENSE', 'node_modules') {
+    $p = Join-Path $NodeDir $f
+    if (Test-Path $p) { Copy-Item -Recurse $p $NodeStage }
+  }
+  $HasNode = 1
+  Write-Output "bundling Node.js $(& (Join-Path $NodeStage 'node.exe') --version)"
+}
+
 # ---- font notices for the MSI ------------------------------------------------------------------
 # The portable ZIP already carries these notices; stage the complete files before MSI creation too.
 $Docs = Join-Path $Stage 'font-licences'
@@ -186,7 +207,7 @@ Invoke-Native 'wix build' {
     -culture en-US -loc (Join-Path $PSScriptRoot 'filmcraft.en-us.wxl') `
     -d "ProductName=$($Brand['NAME'])" -d "Company=$($Brand['COMPANY'])" -d "Version=$MsiVersion" -d "DisplayVersion=$Version" -d "BinDir=$Stage" -d "IconPath=$(Join-Path $Root 'assets\app-icon\filmcraft.ico')" `
     -d "BannerBmp=$Banner" -d "DialogBmp=$Dialog" `
-    -d "DocsDir=$Docs" -d "HasCraftFontLicences=$HasCraftFontLicences" -d "HasCodex=$HasCodex" -d "HasClaude=$HasClaude" `
+    -d "DocsDir=$Docs" -d "HasCraftFontLicences=$HasCraftFontLicences" -d "HasCodex=$HasCodex" -d "HasClaude=$HasClaude" -d "HasNode=$HasNode" `
     -o $Msi
 }
 Invoke-Native 'MSI shortcut icon validation (ICE50)' {
@@ -206,6 +227,7 @@ New-Item -ItemType Directory -Force -Path $Portable | Out-Null
 Copy-Item (Join-Path $Stage '*.exe') $Portable
 if ($HasCodex) { Copy-Item (Join-Path $Stage 'codex\*.exe') $Portable }
 if ($HasClaude) { Copy-Item (Join-Path $Stage 'claude\claude.exe') $Portable }
+if ($HasNode) { Copy-Item -Recurse (Join-Path $Stage 'node') $Portable }
 # No README.md: it is the repository's (upstream-branded) readme, not end-user documentation.
 foreach ($f in 'LICENSE','LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'ATTRIBUTION.md') {
   $p = Join-Path $Root $f

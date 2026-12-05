@@ -3943,3 +3943,9 @@ team.role	Reviewer	Revisor
 	Sign in with Claude	Entrar com o Claude
 	Sign in with your Claude account to use Claude Code. A window opens; sign in there, in the browser.	Entre com a sua conta Claude para usar o Claude Code. Abre uma janela; entre por ela, no navegador.
 	Claude Code is not signed in: click Sign in with Claude, then send your message again.	O Claude Code está sem login: clique em Entrar com o Claude e depois envie a mensagem de novo.
+	Motion graphics are not available: Node.js was not found. Reinstall the app to get it back.	Motion graphics não estão disponíveis: o Node.js não foi encontrado. Reinstale o app para recuperá-lo.
+	Motion graphics (animated titles, openers, lower thirds) need FFmpeg, which is not installed.	Motion graphics (títulos animados, aberturas, lower thirds) precisam do FFmpeg, que não está instalado.
+	Install FFmpeg	Instalar FFmpeg
+	Opens a window that installs FFmpeg with winget. The app notices when it is done.	Abre uma janela que instala o FFmpeg pelo winget. O app percebe sozinho quando terminar.
+	Could not open the FFmpeg installer.	Não foi possível abrir o instalador do FFmpeg.
+	Install FFmpeg with your package manager, then start a new conversation.	Instale o FFmpeg pelo gerenciador de pacotes do sistema e depois comece uma nova conversa.

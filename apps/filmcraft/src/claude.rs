@@ -139,12 +139,14 @@ pub struct Options<'a> {
     pub strict: bool,
     /// The session to continue (`--resume`).
     pub resume: Option<&'a str>,
+    /// Motion graphics (HyperFrames): the chat's motion folder, shell and file rules.
+    pub motion: Option<&'a crate::motion::Setup>,
 }
 
 impl<'a> Options<'a> {
     /// The chat: only the editor's server, strict.
     pub fn chat(model: Option<&'a str>, resume: Option<&'a str>) -> Self {
-        Self { agent: CHAT_AGENT, model, servers: &[], tools: &[], strict: true, resume }
+        Self { agent: CHAT_AGENT, model, servers: &[], tools: &[], strict: true, resume, motion: None }
     }
 }
 
@@ -165,19 +167,32 @@ pub fn args(cli: &Path, port: u16, o: &Options) -> Vec<String> {
     for (name, config) in o.servers {
         servers.insert((*name).into(), config.clone());
     }
-    let allowed = std::iter::once(format!("mcp__{SERVER}")).chain(o.tools.iter().map(|t| (*t).to_owned())).collect::<Vec<_>>().join(",");
+    let mut allowed = std::iter::once(format!("mcp__{SERVER}")).chain(o.tools.iter().map(|t| (*t).to_owned())).collect::<Vec<_>>();
+    allowed.extend(o.motion.map(crate::motion::Setup::claude_rules).unwrap_or_default());
+    let allowed = allowed.join(",");
     let mut args: Vec<String> = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"].map(String::from).into();
     args.extend(["--mcp-config".into(), json!({"mcpServers": servers}).to_string()]);
     if o.strict {
         args.push("--strict-mcp-config".into());
     }
-    // Only reading among the built-in tools (attached files); no shell, no edits. `dontAsk` denies
+    // Only reading among the built-in tools (attached files), and with motion graphics the shell and
+    // file tools, which the rules limit to HyperFrames in the motion folder. `dontAsk` denies
     // whatever would prompt, as nobody answers prompts here, even if the user's settings say otherwise.
-    args.extend(["--allowedTools".into(), allowed, "--tools".into(), "Read".into(), "--permission-mode".into(), "dontAsk".into()]);
+    let tools = o.motion.map_or("Read", crate::motion::Setup::claude_tools);
+    args.extend(["--allowedTools".into(), allowed, "--tools".into(), tools.into(), "--permission-mode".into(), "dontAsk".into()]);
+    if let Some(motion) = o.motion {
+        // A working folder of its own (the process stays in the app's folder, away from the
+        // project's settings); its `.claude/skills` are not where the skills come from.
+        args.extend(["--add-dir".into(), motion.dir.to_string_lossy().into_owned()]);
+    }
     if let Some(model) = o.model {
         args.extend(["--model".into(), model.into()]);
     }
-    args.extend(["--append-system-prompt".into(), INSTRUCTIONS.replace("{app}", APP_NAME)]);
+    let mut prompt = INSTRUCTIONS.replace("{app}", APP_NAME);
+    if let Some(motion) = o.motion {
+        prompt = format!("{prompt} {}", motion.instructions());
+    }
+    args.extend(["--append-system-prompt".into(), prompt]);
     if let Some(session) = o.resume {
         args.extend(["--resume".into(), session.into()]);
     }
@@ -349,6 +364,12 @@ struct Driver {
     port: u16,
     token: String,
     cwd: PathBuf,
+    /// The open project (`Some(None)`: not saved), as the chat last said: motion graphics go beside
+    /// it. `None` (team agents): no motion graphics.
+    project: Option<Option<String>>,
+    /// The tools found when the running process started: when they change, the next message
+    /// starts a new one (same session) that sees them.
+    motion_tools: Option<crate::motion::Tools>,
     /// The running process, its number and its input.
     child: Option<(u64, Child, ChildStdin)>,
     spawned: u64,
@@ -382,10 +403,19 @@ impl Driver {
     fn spawn(&mut self) -> Result<(), String> {
         let shots = self.agent == SHOTS_AGENT;
         let tools: &[&str] = if shots { &["mcp__higgsfield"] } else { &[] };
-        let options = Options { agent: &self.agent, tools, strict: !shots, ..Options::chat(Some(&self.model), self.session.as_deref()) };
+        // The skills go in this process's own folder (project skills of the app's folder, out of the
+        // AI's reach: `.claude` is protected), never in the project.
+        let motion = self.project.as_ref().and_then(|p| crate::motion::Setup::new(p.as_deref(), |_| self.cwd.join(".claude").join("skills")));
+        self.motion_tools = motion.as_ref().map(|m| m.tools.clone());
+        let options =
+            Options { agent: &self.agent, tools, strict: !shots, motion: motion.as_ref(), ..Options::chat(Some(&self.model), self.session.as_deref()) };
         self.spends = 0;
         let mut cmd = Command::new(&self.claude);
-        own_env(&mut cmd).args(args(&self.cli, self.port, &options))
+        if let Some(motion) = &motion {
+            cmd.envs(motion.tools.env(std::env::var_os("PATH").as_deref()));
+        }
+        own_env(&mut cmd)
+            .args(args(&self.cli, self.port, &options))
             .current_dir(&self.cwd)
             .env(TOKEN_VAR, &self.token)
             .stdin(Stdio::piped())
@@ -426,6 +456,10 @@ impl Driver {
     }
 
     fn send(&mut self, message: &str, files: &[String]) {
+        // FFmpeg installed (or gone) since the process started: start one that sees it.
+        if self.motion_tools.is_some() && self.motion_tools != Some(crate::motion::Tools::find()) {
+            self.respawn = true;
+        }
         if self.respawn {
             self.respawn = false;
             self.stop_process();
@@ -497,6 +531,15 @@ impl Driver {
                 self.busy = false;
                 self.emit(CodexEvent::Resumed(Vec::new()));
             }
+            CodexRequest::Project(path) => {
+                // Another motion folder: the next message starts a process (same session) there.
+                if self.project.as_ref() != Some(&path) {
+                    self.respawn |= self.child.is_some();
+                    self.project = Some(path);
+                }
+                self.emit(CodexEvent::Motion(crate::motion::Tools::find().notice()));
+            }
+            CodexRequest::InstallFfmpeg => crate::motion::install_ffmpeg(&self.events, &self.ctx),
         }
     }
 
@@ -565,6 +608,9 @@ pub fn start(claude: &Path, port: u16, token: &str, cwd: &Path, agent: &str, ctx
     let (ev_tx, ev_rx) = channel::<CodexEvent>();
     let _ = ev_tx.send(CodexEvent::Account(signed_in(home().as_deref()).then(|| ACCOUNT.into())));
     let _ = ev_tx.send(CodexEvent::Models { models: models(), current: Some(DEFAULT_MODEL.into()) });
+    if agent == CHAT_AGENT {
+        let _ = ev_tx.send(CodexEvent::Motion(crate::motion::Tools::find().notice()));
+    }
     let forward = in_tx.clone();
     std::thread::spawn(move || {
         while let Ok(request) = ui_rx.recv() {
@@ -581,6 +627,9 @@ pub fn start(claude: &Path, port: u16, token: &str, cwd: &Path, agent: &str, ctx
         port,
         token: token.to_owned(),
         cwd: cwd.to_path_buf(),
+        // The chat makes motion graphics (in the app's folder until the panel names a saved project).
+        project: (agent == CHAT_AGENT).then_some(None),
+        motion_tools: None,
         child: None,
         spawned: 0,
         session: None,
@@ -691,9 +740,35 @@ mod tests {
     }
 
     #[test]
+    fn claude_with_motion_graphics_gets_the_shell_and_files_only_for_hyperframes() {
+        let motion = crate::motion::Setup {
+            dir: PathBuf::from(r"C:\Films\Motion"),
+            launcher: PathBuf::from(r"C:\App\claude\.claude\skills\hyperframes\scripts\plugin-cli.mjs"),
+            saved: true,
+            tools: crate::motion::Tools { node: Some("C:/app/node/node.exe".into()), ..Default::default() },
+        };
+        let o = Options { motion: Some(&motion), ..Options::chat(None, None) };
+        let args = args(Path::new("cli"), 1, &o);
+        let at = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned().unwrap_or_default();
+        let tools = at("--tools");
+        for tool in ["Read", "Bash", "Edit", "Write", "Skill"] {
+            assert!(tools.split(',').any(|t| t == tool), "{tool} in {tools}");
+        }
+        let allowed = at("--allowedTools");
+        assert!(allowed.starts_with("mcp__fusemovie,"), "{allowed}");
+        assert!(allowed.contains(r#"Bash(node "C:/App/claude/.claude/skills/hyperframes/scripts/plugin-cli.mjs" *)"#), "{allowed}");
+        assert!(allowed.contains("Bash(npx hyperframes *)") && allowed.contains("Edit(//c/Films/Motion/**)"), "{allowed}");
+        assert!(!allowed.split(',').any(|r| r == "Bash" || r == "Edit" || r == "Write"), "never the bare tools: {allowed}");
+        assert_eq!(at("--add-dir"), r"C:\Films\Motion");
+        assert_eq!(at("--permission-mode"), "dontAsk");
+        let prompt = at("--append-system-prompt");
+        assert!(prompt.contains("`fusemovie` MCP tools") && prompt.contains("`hyperframes` skill") && prompt.contains("Install FFmpeg"), "{prompt}");
+    }
+
+    #[test]
     fn claude_team_agents_add_servers_and_tools_and_may_drop_strict() {
         let higgsfield = [("higgsfield", json!({"type": "http", "url": "https://example.com/mcp"}))];
-        let o = Options { agent: "tomadas", model: None, servers: &higgsfield, tools: &["mcp__higgsfield"], strict: false, resume: None };
+        let o = Options { agent: "tomadas", model: None, servers: &higgsfield, tools: &["mcp__higgsfield"], strict: false, resume: None, motion: None };
         let args = args(Path::new("cli"), 9, &o);
         assert!(!args.iter().any(|a| a == "--strict-mcp-config"));
         assert!(args.windows(2).any(|w| w == ["--allowedTools", "mcp__fusemovie,mcp__higgsfield"]));
