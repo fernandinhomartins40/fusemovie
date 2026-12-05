@@ -1,0 +1,8 @@
+asset:        list.svg
+title:        Lucide icon "list"
+author:       Lucide Icons and Contributors (some icons derived from Feather, Cole Bemis, MIT)
+source:       https://github.com/lucide-icons/lucide (icons/list.svg)
+license:      ISC
+license-file: assets/icons/LICENSE-lucide.txt
+added:        2026-12-04 by Claude (agent)
+notes:        downloaded unchanged from Lucide; recoloured to white and tinted at draw time by crates/ui-egui/src/icons.rs.

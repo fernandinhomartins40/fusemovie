@@ -50,6 +50,7 @@ pub mod frames;
 pub mod graphics_notice;
 pub mod header;
 pub mod i18n;
+mod icon_data;
 pub mod icons;
 mod ime_reset;
 pub mod links;

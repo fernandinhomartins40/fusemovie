@@ -94,7 +94,7 @@ fn panel_list(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
 }
 
 /// (icon, English label) of the rail's tiles, top to bottom.
-const TILES: [(Icon, &str); 4] = [(Icon::Stopwatch, "History"), (Icon::Info, "Info"), (Icon::Marker, "Markers"), (Icon::Grid, "Panels")];
+const TILES: [(Icon, &str); 4] = [(Icon::History, "History"), (Icon::Info, "Info"), (Icon::Marker, "Markers"), (Icon::Workspaces, "Panels")];
 
 pub fn rail(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let t = app.tokens;
