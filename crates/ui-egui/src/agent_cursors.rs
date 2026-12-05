@@ -15,6 +15,9 @@ use serde_json::Value;
 use crate::FilmcraftApp;
 use crate::theme::Tokens;
 
+/// The agent id the chat's requests carry, with either provider (Claude Code or Codex).
+pub const CHAT_AGENT: &str = "chat";
+
 /// The balloon holds at most this many characters.
 const BALLOON_MAX: usize = 40;
 /// How far a cursor is moved aside when another one already points at the same place.
@@ -94,6 +97,13 @@ impl AgentCursors {
 
     pub fn view(&self, id: &str) -> Option<CursorView> {
         self.list.iter().find(|c| c.id == id).map(|c| CursorView { place: c.place.clone(), at: c.at, label: c.label.clone(), thinking: c.thinking })
+    }
+
+    /// What the balloon says, when nothing else is going on.
+    pub fn set_label(&mut self, id: &str, label: &str) {
+        if let Some(c) = self.list.iter_mut().find(|c| c.id == id) {
+            c.label = clip_text(label);
+        }
     }
 
     pub fn is_registered(&self, id: &str) -> bool {
@@ -203,17 +213,25 @@ fn resolve(app: &FilmcraftApp, place: &Place) -> Option<Pos2> {
     }
 }
 
-/// The cursor an untagged request belongs to: Create with AI's, while it works.
+/// The cursor a request belongs to: the chat's and untagged ones go to Create with AI's while it
+/// works (it drives the chat), else the chat's goes to the chat's own cursor; team agents keep theirs.
 fn owner(app: &mut FilmcraftApp, agent: Option<&str>) -> Option<String> {
-    if let Some(id) = agent {
+    if let Some(id) = agent.filter(|id| *id != CHAT_AGENT) {
         return Some(id.to_string());
     }
-    if !app.create_ai.working() {
-        return None;
+    if app.create_ai.working() {
+        let color = app.tokens.accent;
+        app.agent_cursors.register(crate::create_ai::CURSOR, tl!("Create with AI"), color);
+        return Some(crate::create_ai::CURSOR.to_string());
     }
-    let color = app.tokens.accent;
-    app.agent_cursors.register(crate::create_ai::CURSOR, tl!("Create with AI"), color);
-    Some(crate::create_ai::CURSOR.to_string())
+    agent.map(|_| chat_cursor(app))
+}
+
+/// Register the chat's cursor, named after the AI that answers, and return its id.
+pub(crate) fn chat_cursor(app: &mut FilmcraftApp) -> String {
+    let (name, color) = (crate::codex_panel::provider_name(app), app.tokens.accent);
+    app.agent_cursors.register(CHAT_AGENT, name, color);
+    CHAT_AGENT.to_string()
 }
 
 /// The command `agent` just ran, with the `reply` it got, moves its cursor to the effect's place and

@@ -32,6 +32,10 @@ Act on the user's open project only with the `fusemovie` MCP tools (never the sh
 `media_import` imports files by path, and `render_preview` renders the sequence frame at `seconds` (optionally only a `region` of it, to see details). \
 Time is in ticks (254016000000 per second); commands also accept `seconds`, `frame` or `timecode`. \
 Inspect before you edit, and check the result with a preview. \
+Load the `fusemovie` skill before editing: it is the full guide to the commands, the workflow and the recipes. \
+Every edit moves your cursor on screen to where it happened; never invent ids (read them with the inspect tools) and ask when media is missing. \
+For a whole video from the user's material and a briefing, start the agent team instead of editing step by step: \
+`command_run` with `{\"id\":\"team.start\",\"params\":{\"briefing\":\"...\",\"recipe\":\"talking_reel|product_ad|tutorial\",\"duration\":30,\"format\":\"9:16|1:1|16:9\"}}`. \
 Images the user attaches are references: follow their style, colours and composition, also when you generate an image, and don't import them unless asked. \
 A `Reference file:` line gives the path of another attached file (a script, a subtitle file, a clip), which you may import or read with read-only commands. \
 When the user wants a new image (a title card, a background, a thumbnail), create it with your image generation tool: {app} imports every generated \
@@ -183,6 +187,8 @@ pub const NOT_FOUND: &str = "Codex CLI not found: install it (npm install -g @op
 /// and history in `home`; a team agent's requests are tagged `agent`.
 pub fn start(codex: &Path, port: u16, token: &str, cwd: &Path, home: &Path, agent: Option<&str>, ctx: egui::Context) -> Result<CodexLink, String> {
     let cli = find_cli().ok_or("filmcraft-cli was not found next to the app")?;
+    // Codex reads skills from its home and from `.agents/skills` where it works
+    crate::skills::install_all(&[home, &cwd.join(".agents")]);
     let mut cmd = Command::new(codex);
     cmd.args(server_args(&cli, port, agent))
         .current_dir(cwd)
@@ -719,5 +725,16 @@ mod tests {
         let instructions = p["developerInstructions"].as_str().unwrap_or_default();
         assert!(instructions.contains(APP_NAME) && instructions.contains("video editor") && instructions.contains("`fusemovie` MCP tools"), "{instructions}");
         assert!(!instructions.contains("{app}"));
+        assert!(instructions.contains("`fusemovie` skill") && instructions.contains("team.start"), "{instructions}");
+    }
+
+    #[test]
+    fn both_chats_tag_their_requests_with_the_one_chat_id() {
+        // the cursor of the chat follows this id, whichever provider answers
+        let codex = server_args(Path::new("cli"), 1, Some(crate::claude::CHAT_AGENT));
+        assert!(codex.iter().any(|a| a.ends_with(r#""--agent","chat"]"#)), "{codex:?}");
+        let claude = crate::claude::args(Path::new("cli"), 1, &crate::claude::Options::chat(None, None));
+        assert!(claude.iter().any(|a| a.contains(r#""--agent","chat"]"#)), "{claude:?}");
+        assert_eq!(crate::claude::CHAT_AGENT, filmcraft_ui_egui::agent_cursors::CHAT_AGENT);
     }
 }

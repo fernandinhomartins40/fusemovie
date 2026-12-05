@@ -28,8 +28,8 @@ const ACCOUNT: &str = "Claude";
 
 /// The MCP server name Claude sees (its tools read `mcp__fusemovie__tool`).
 const SERVER: &str = "fusemovie";
-/// The team agent id the chat's requests carry (`--agent`).
-pub const CHAT_AGENT: &str = "chat";
+/// The agent id the chat's requests carry (`--agent`), the same with Codex: its cursor.
+pub use filmcraft_ui_egui::agent_cursors::CHAT_AGENT;
 /// The Tomadas agent: it also gets the user's own `higgsfield` server (user scope, signed in by
 /// Claude Code), so it runs without `--strict-mcp-config`, and may call every Higgsfield tool
 /// (their names are not published).
@@ -59,6 +59,10 @@ Act on the user's open project only with the `fusemovie` MCP tools: `command_lis
 `media_import` imports files by path, and `render_preview` renders the sequence frame at `seconds` (optionally only a `region` of it, to see details). \
 Time is in ticks (254016000000 per second); commands also accept `seconds`, `frame` or `timecode`. \
 Inspect before you edit, and check the result with a preview. \
+Load the `fusemovie` skill before editing: it is the full guide to the commands, the workflow and the recipes. \
+Every edit moves your cursor on screen to where it happened; never invent ids (read them with the inspect tools) and ask when media is missing. \
+For a whole video from the user's material and a briefing, start the agent team instead of editing step by step: \
+`command_run` with `{\"id\":\"team.start\",\"params\":{\"briefing\":\"...\",\"recipe\":\"talking_reel|product_ad|tutorial\",\"duration\":30,\"format\":\"9:16|1:1|16:9\"}}`. \
 A `Reference file:` line gives the path of a file the user attached: look at images with the Read tool and follow their style, colours and composition; \
 read scripts or subtitles the same way; import a file only when asked. \
 You cannot generate images here. Answer in the user's language, briefly.";
@@ -165,15 +169,16 @@ pub fn args(cli: &Path, port: u16, o: &Options) -> Vec<String> {
     for (name, config) in o.servers {
         servers.insert((*name).into(), config.clone());
     }
-    let allowed = std::iter::once(format!("mcp__{SERVER}")).chain(o.tools.iter().map(|t| (*t).to_owned())).collect::<Vec<_>>().join(",");
+    // `Skill`: the `fusemovie` skill (crate::skills) in the app's Claude Code folder
+    let allowed = [format!("mcp__{SERVER}"), "Skill".into()].into_iter().chain(o.tools.iter().map(|t| (*t).to_owned())).collect::<Vec<_>>().join(",");
     let mut args: Vec<String> = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"].map(String::from).into();
     args.extend(["--mcp-config".into(), json!({"mcpServers": servers}).to_string()]);
     if o.strict {
         args.push("--strict-mcp-config".into());
     }
-    // Only reading among the built-in tools (attached files); no shell, no edits. `dontAsk` denies
+    // Only reading among the built-in tools (attached files, skills); no shell, no edits. `dontAsk` denies
     // whatever would prompt, as nobody answers prompts here, even if the user's settings say otherwise.
-    args.extend(["--allowedTools".into(), allowed, "--tools".into(), "Read".into(), "--permission-mode".into(), "dontAsk".into()]);
+    args.extend(["--allowedTools".into(), allowed, "--tools".into(), "Read,Skill".into(), "--permission-mode".into(), "dontAsk".into()]);
     if let Some(model) = o.model {
         args.extend(["--model".into(), model.into()]);
     }
@@ -560,6 +565,9 @@ impl Driver {
 /// message, and ends when the link is dropped.
 pub fn start(claude: &Path, port: u16, token: &str, cwd: &Path, agent: &str, ctx: egui::Context) -> Result<CodexLink, String> {
     let cli = crate::codex::find_cli().ok_or("filmcraft-cli was not found next to the app")?;
+    if let Some(home) = home() {
+        crate::skills::install_all(&[&home]);
+    }
     let (in_tx, in_rx) = channel::<Input>();
     let (ui_tx, ui_rx) = channel::<CodexRequest>();
     let (ev_tx, ev_rx) = channel::<CodexEvent>();
@@ -676,13 +684,14 @@ mod tests {
         assert_eq!(server["env"], json!({"FILMCRAFT_CONTROL_TOKEN": "${FILMCRAFT_CONTROL_TOKEN}"}), "Claude Code expands it from the environment");
         assert_eq!(config["mcpServers"].as_object().map(|o| o.len()), Some(1));
         assert!(args.iter().any(|a| a == "--strict-mcp-config"));
-        assert_eq!(at("--allowedTools"), "mcp__fusemovie");
-        assert_eq!(at("--tools"), "Read", "no shell, no edits");
+        assert_eq!(at("--allowedTools"), "mcp__fusemovie,Skill");
+        assert_eq!(at("--tools"), "Read,Skill", "no shell, no edits");
         assert_eq!(at("--permission-mode"), "dontAsk");
         assert_eq!(at("--model"), "haiku");
         assert_eq!(at("--resume"), "abc");
         let prompt = at("--append-system-prompt");
         assert!(prompt.contains(APP_NAME) && prompt.contains("`fusemovie` MCP tools") && !prompt.contains("{app}"), "{prompt}");
+        assert!(prompt.contains("`fusemovie` skill") && prompt.contains("team.start"), "{prompt}");
         // The credential only ever travels in the environment.
         let token = crate::codex::generate_token().unwrap();
         assert!(!args.iter().any(|a| a.contains(&token)));
@@ -696,7 +705,7 @@ mod tests {
         let o = Options { agent: "tomadas", model: None, servers: &higgsfield, tools: &["mcp__higgsfield"], strict: false, resume: None };
         let args = args(Path::new("cli"), 9, &o);
         assert!(!args.iter().any(|a| a == "--strict-mcp-config"));
-        assert!(args.windows(2).any(|w| w == ["--allowedTools", "mcp__fusemovie,mcp__higgsfield"]));
+        assert!(args.windows(2).any(|w| w == ["--allowedTools", "mcp__fusemovie,Skill,mcp__higgsfield"]));
         let config = args.iter().find(|a| a.starts_with("{\"mcpServers\"")).unwrap();
         let config: Value = serde_json::from_str(config).unwrap();
         assert_eq!(config["mcpServers"]["higgsfield"]["type"], "http");

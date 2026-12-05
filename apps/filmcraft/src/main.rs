@@ -41,6 +41,7 @@ mod logging;
 mod native_color;
 #[cfg(target_os = "macos")]
 mod native_menu;
+mod skills;
 mod team_backend;
 mod window_raise;
 
@@ -438,7 +439,7 @@ fn codex_service(control: SharedControl) -> filmcraft_ui_egui::codex_panel::Code
         let dir = base.join("codex");
         std::fs::create_dir_all(&dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
         let home = codex::account_home(&base, account)?;
-        codex::start(&codex, port, &token, &dir, &home, None, control.borrow().ctx.clone())
+        codex::start(&codex, port, &token, &dir, &home, Some(claude::CHAT_AGENT), control.borrow().ctx.clone())
     })
 }
 

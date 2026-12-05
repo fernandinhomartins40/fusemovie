@@ -3943,3 +3943,10 @@ team.role	Reviewer	Revisor
 	Sign in with Claude	Entrar com o Claude
 	Sign in with your Claude account to use Claude Code. A window opens; sign in there, in the browser.	Entre com a sua conta Claude para usar o Claude Code. Abre uma janela; entre por ela, no navegador.
 	Claude Code is not signed in: click Sign in with Claude, then send your message again.	O Claude Code está sem login: clique em Entrar com o Claude e depois envie a mensagem de novo.
+	only the chat's AI starts the team	só a IA do chat inicia a equipe
+	team.start takes an object with a briefing.	team.start recebe um objeto com o briefing.
+	The briefing is too long (at most {max} characters).	O briefing é longo demais (no máximo {max} caracteres).
+	`briefing` must be text.	`briefing` precisa ser texto.
+	`recipe` must be talking_reel, product_ad or tutorial.	`recipe` precisa ser talking_reel, product_ad ou tutorial.
+	`duration` must be a number of seconds.	`duration` precisa ser um número de segundos.
+	`format` must be 9:16, 1:1 or 16:9.	`format` precisa ser 9:16, 1:1 ou 16:9.

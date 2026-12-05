@@ -111,11 +111,16 @@ fn create(app: &mut FilmcraftApp, ctx: &egui::Context) -> Result<(), String> {
     let recipe = Recipe::ALL.get(f.recipe).copied().unwrap_or(Recipe::ALL[0]);
     team::start(app, TeamStart { briefing: f.briefing.trim().into(), recipe, duration_s: f.duration, format: label.into(), provider: f.provider, shots: false })?;
     app.studio.team.last = Some(f);
+    show_run(app);
+    Ok(())
+}
+
+/// A run started: the team's column shows over the Timeline, in place of the form.
+pub(crate) fn show_run(app: &mut FilmcraftApp) {
     app.studio.team.form = None;
     app.studio.team.closed = false;
     app.studio.team.message = None;
     app.studio.bottom = super::bottom::Tab::Timeline;
-    Ok(())
 }
 
 /// The form, instead of Home's body.
