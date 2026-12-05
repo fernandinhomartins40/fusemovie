@@ -76,24 +76,25 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, work: Rect) {
 /// Every timeline tool in two columns, next to the tool button.
 fn tool_list(app: &mut FilmcraftApp, ui: &mut egui::Ui, ctx: &egui::Context, button: Rect) {
     let t = app.tokens;
-    let area = egui::Area::new(egui::Id::unique("studio-tool-list")).order(egui::Order::Foreground).fixed_pos(button.right_top() + vec2(10.0, 0.0)).show(ctx, |ui| {
-        egui::Frame::popup(ui.style()).fill(t.card).corner_radius(style::RADIUS).show(ui, |ui| {
-            egui::Grid::new("studio-tool-grid").num_columns(2).spacing(vec2(6.0, 2.0)).show(ui, |ui| {
-                for (i, tool) in Tool::ALL.into_iter().enumerate() {
-                    let text = crate::panels::tools::tooltip(app, tool);
-                    let row = ui.add(egui::Button::selectable(app.ui.tool == tool, text).min_size(vec2(200.0, 26.0)));
-                    app.auto.add_response(&format!("studio.tools.list.{tool:?}"), &row, tool.label());
-                    if row.clicked() {
-                        app.ui.tool = tool;
-                        app.studio.tools_open = false;
+    let area =
+        egui::Area::new(egui::Id::unique("studio-tool-list")).order(egui::Order::Foreground).fixed_pos(button.right_top() + vec2(10.0, 0.0)).show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).fill(t.card).corner_radius(style::RADIUS).show(ui, |ui| {
+                egui::Grid::new("studio-tool-grid").num_columns(2).spacing(vec2(6.0, 2.0)).show(ui, |ui| {
+                    for (i, tool) in Tool::ALL.into_iter().enumerate() {
+                        let text = crate::panels::tools::tooltip(app, tool);
+                        let row = ui.add(egui::Button::selectable(app.ui.tool == tool, text).min_size(vec2(200.0, 26.0)));
+                        app.auto.add_response(&format!("studio.tools.list.{tool:?}"), &row, tool.label());
+                        if row.clicked() {
+                            app.ui.tool = tool;
+                            app.studio.tools_open = false;
+                        }
+                        if i % 2 == 1 {
+                            ui.end_row();
+                        }
                     }
-                    if i % 2 == 1 {
-                        ui.end_row();
-                    }
-                }
+                });
             });
         });
-    });
     if area.response.clicked_elsewhere() && !ui.input(|i| i.pointer.interact_pos().is_some_and(|p| button.contains(p))) {
         app.studio.tools_open = false;
     }
@@ -106,7 +107,8 @@ fn options_pill(app: &mut FilmcraftApp, ui: &mut egui::Ui, ctx: &egui::Context, 
     let galley = ui.painter().layout_no_wrap(name, crate::theme::Tokens::semibold(12.5), t.text);
     let snap = (tl!("Snap"), "sequence.snap", app.session.state.snapping);
     let linked = (tl!("Linked Selection"), "sequence.linkedSelection", app.session.state.linked_selection);
-    let widths: f32 = [snap.0, linked.0].iter().map(|l| ui.painter().layout_no_wrap((*l).to_owned(), crate::theme::Tokens::ui(12.5), t.text).size().x + 26.0).sum();
+    let widths: f32 =
+        [snap.0, linked.0].iter().map(|l| ui.painter().layout_no_wrap((*l).to_owned(), crate::theme::Tokens::ui(12.5), t.text).size().x + 26.0).sum();
     let w = galley.size().x + 24.0 + widths + 8.0;
     if at.x + w > right {
         return;

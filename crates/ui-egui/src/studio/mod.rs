@@ -193,7 +193,9 @@ pub fn frame(app: &mut FilmcraftApp, ui: &mut egui::Ui, full: Rect) {
 
 /// Home instead of the editor: the Home button (Import) or an empty project.
 fn home_wanted(app: &FilmcraftApp) -> bool {
-    app.ui.mode == state::Mode::Import || app.studio.team.form.is_some() || (app.session.state.active_sequence.is_none() && app.session.project.items.is_empty())
+    app.ui.mode == state::Mode::Import
+        || app.studio.team.form.is_some()
+        || (app.session.state.active_sequence.is_none() && app.session.project.items.is_empty())
 }
 
 /// A press in a region gives its panel the keyboard focus, as a click in a docked panel does:

@@ -109,7 +109,10 @@ fn create(app: &mut FilmcraftApp, ctx: &egui::Context) -> Result<(), String> {
         }
     }
     let recipe = Recipe::ALL.get(f.recipe).copied().unwrap_or(Recipe::ALL[0]);
-    team::start(app, TeamStart { briefing: f.briefing.trim().into(), recipe, duration_s: f.duration, format: label.into(), provider: f.provider, shots: false })?;
+    team::start(
+        app,
+        TeamStart { briefing: f.briefing.trim().into(), recipe, duration_s: f.duration, format: label.into(), provider: f.provider, shots: false },
+    )?;
     app.studio.team.last = Some(f);
     app.studio.team.form = None;
     app.studio.team.closed = false;
@@ -141,7 +144,14 @@ pub(super) fn show_form(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
     let mut y = body.top();
     y += paragraph(ui, pos2(body.left(), y), body.width(), tl!("Create with the team"), Tokens::semibold(if c { 22.0 } else { 28.0 }), t.text);
     y += 4.0;
-    y += paragraph(ui, pos2(body.left(), y), body.width(), tl!("Drop your clips and say what the video should be: the agents edit it together."), Tokens::ui(14.0), t.text_dim);
+    y += paragraph(
+        ui,
+        pos2(body.left(), y),
+        body.width(),
+        tl!("Drop your clips and say what the video should be: the agents edit it together."),
+        Tokens::ui(14.0),
+        t.text_dim,
+    );
     y += if c { 12.0 } else { 20.0 };
     let gap = 28.0;
     let left_w = ((body.width() - gap) * 0.56).floor();
@@ -156,7 +166,13 @@ pub(super) fn show_form(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
         drop_zone(app, ui, zone, &f);
         ui.add_space(8.0);
         field_label(t, ui, tl!("Briefing"));
-        let r = ui.add(egui::TextEdit::multiline(&mut f.briefing).desired_rows(2).desired_width(left.width()).margin(vec2(10.0, 7.0)).hint_text(tl!("What should the video be?")));
+        let r = ui.add(
+            egui::TextEdit::multiline(&mut f.briefing)
+                .desired_rows(2)
+                .desired_width(left.width())
+                .margin(vec2(10.0, 7.0))
+                .hint_text(tl!("What should the video be?")),
+        );
         app.auto.add_response("team.form.briefing", &r, tl!("Briefing"));
     });
 
@@ -223,14 +239,23 @@ pub(super) fn show_form(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
 fn drop_zone(app: &mut FilmcraftApp, ui: &mut egui::Ui, r: Rect, f: &Form) {
     let t = app.tokens;
     let resp = ui.interact(r, egui::Id::unique("studio-team-drop"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-    let label = if f.media.is_empty() { tl!("Drop a folder or clips here, or click to choose a folder").to_string() } else { tlf!("{n} files ready", n = f.media.len()) };
+    let label = if f.media.is_empty() {
+        tl!("Drop a folder or clips here, or click to choose a folder").to_string()
+    } else {
+        tlf!("{n} files ready", n = f.media.len())
+    };
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     app.auto.add("team.form.material", r, &label);
     let lit = resp.hovered() || ui.input(|i| !i.raw.hovered_files.is_empty());
     if lit {
         ui.painter().rect_filled(r, 12.0, t.hover);
     }
-    ui.painter().extend(egui::Shape::dashed_line(&super::home::rounded_outline(r.shrink(0.5), 12.0), Stroke::new(1.0, if lit { t.accent } else { t.field_border }), 6.0, 5.0));
+    ui.painter().extend(egui::Shape::dashed_line(
+        &super::home::rounded_outline(r.shrink(0.5), 12.0),
+        Stroke::new(1.0, if lit { t.accent } else { t.field_border }),
+        6.0,
+        5.0,
+    ));
     let p = ui.painter().with_clip_rect(r.shrink(8.0));
     let ink = if f.media.is_empty() { t.text_dim } else { t.text };
     p.text(pos2(r.center().x, r.center().y - if f.media.is_empty() { 0.0 } else { 9.0 }), Align2::CENTER_CENTER, &label, Tokens::semibold(13.5), ink);
@@ -349,7 +374,10 @@ pub(crate) fn column(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let items: Vec<Vec<(&str, &str, bool)>> = if running {
         vec![vec![("team.stop", tl!("Stop"), false), ("team.takeOver", tl!("Take over"), false)]]
     } else {
-        vec![vec![("team.save", tl!("Save"), true), ("team.exportReel", tl!("Export Reel"), false)], vec![("team.redo", tl!("Redo with another briefing"), false), ("team.close", tl!("Close"), false)]]
+        vec![
+            vec![("team.save", tl!("Save"), true), ("team.exportReel", tl!("Export Reel"), false)],
+            vec![("team.redo", tl!("Redo with another briefing"), false), ("team.close", tl!("Close"), false)],
+        ]
     };
     for row in items {
         let mut x = inner.left();
@@ -431,7 +459,8 @@ fn cards(app: &mut FilmcraftApp, ui: &mut egui::Ui, view: &team::TeamView, w: f3
     for (j, task) in plan.tarefas.iter().enumerate() {
         let state = view.tasks.get(j).copied().unwrap_or(TaskState::Pending);
         let who = task.role().map_or_else(|| task.papel.clone(), |r| r.name().to_string());
-        let g = ui.painter().layout(format!("{who}: {}", task.descricao), Tokens::ui(12.5), if state == TaskState::Done { t.text_dim } else { t.text }, w - 30.0);
+        let g =
+            ui.painter().layout(format!("{who}: {}", task.descricao), Tokens::ui(12.5), if state == TaskState::Done { t.text_dim } else { t.text }, w - 30.0);
         let (r, _) = ui.allocate_exact_size(vec2(w, g.size().y.max(16.0) + 6.0), Sense::hover());
         let p = ui.painter().with_clip_rect(r.intersect(clip));
         let c = pos2(r.left() + 9.0, r.top() + 11.0);
@@ -477,7 +506,7 @@ fn apply(app: &mut FilmcraftApp, ctx: &egui::Context, act: Act) {
         }
         Act::Redo => {
             let ui = &mut app.studio.team;
-            let mut f = ui.last.clone().unwrap_or_else(|| Form::new(Provider::Codex));
+            let mut f = ui.last.clone().unwrap_or_else(|| Form::new(Provider::default()));
             // the next Create makes the project again, after the open one is saved or closed
             f.prepared = false;
             f.error.clear();

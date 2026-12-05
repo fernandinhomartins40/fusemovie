@@ -190,16 +190,22 @@ SHA-256 (`crates/speech/src/models.rs`, `docs/transcripts.md`).
 | `epaint_default_fonts::HACK_REGULAR` (dependency font input) | Source Foundry Authors; Bitstream Inc.; DejaVu contributors | [egui 6d518fc7](https://github.com/storytold/egui/tree/6d518fc799681571963842f95b55a6b68431b15a/crates/epaint_default_fonts/fonts), [Hack](https://github.com/source-foundry/Hack) | MIT (Copyright (c) 2018 Source Foundry Authors) and the Bitstream Vera License (Copyright (c) 2003 Bitstream, Inc.); the DejaVu work is public domain; full upstream notices in `NOTICE` | Hack-Regular.ttf is egui's default monospace fallback, included by `default_fonts`. Dependency asset unmodified here; no font file copied into this repository. |
 | `docs/redesign/fusemovie/assemble-1100x620.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
 | `docs/redesign/fusemovie/assemble-1440x900.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
+| `docs/redesign/fusemovie/assemble-1920x1028.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
 | `docs/redesign/fusemovie/assemble-codex-1100x620.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
 | `docs/redesign/fusemovie/assemble-codex-1440x900.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
+| `docs/redesign/fusemovie/assemble-codex-1920x1028.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
 | `docs/redesign/fusemovie/audio-1100x620.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
 | `docs/redesign/fusemovie/audio-1440x900.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
+| `docs/redesign/fusemovie/audio-1920x1028.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
 | `docs/redesign/fusemovie/captions-1100x620.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
 | `docs/redesign/fusemovie/captions-1440x900.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
+| `docs/redesign/fusemovie/captions-1920x1028.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
 | `docs/redesign/fusemovie/color-1100x620.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
 | `docs/redesign/fusemovie/color-1440x900.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
+| `docs/redesign/fusemovie/color-1920x1028.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
 | `docs/redesign/fusemovie/edit-1100x620.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
 | `docs/redesign/fusemovie/edit-1440x900.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
+| `docs/redesign/fusemovie/edit-1920x1028.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
 | `docs/redesign/fusemovie/home-1100x620.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
 | `docs/redesign/fusemovie/home-1440x900.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |
 | `docs/redesign/fusemovie/new-project-1100x620.png` | Fusemovie contributors | Original work: off-screen capture of Fusemovie (studio_snapshots test) | MIT OR Apache-2.0 |

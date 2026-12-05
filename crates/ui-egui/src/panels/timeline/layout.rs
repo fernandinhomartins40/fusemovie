@@ -91,6 +91,16 @@ pub(super) fn video_row_tops(area: Rect, n: usize, vh: f32, v_scroll: &mut f32) 
     (tops, max_vs)
 }
 
+/// The Studio's first look at a sequence: video rows low enough that all `n` show whole in an
+/// area `h` high (no track cut at the top), never taller than `vh` nor lower than the minimized 26.
+pub(super) fn fitted_track_h(h: f32, n: usize, vh: f32) -> f32 {
+    if n == 0 || !h.is_finite() || h <= 0.0 {
+        return vh;
+    }
+    let fit = (h / n as f32).floor();
+    if fit >= vh { vh } else { fit.max(26.0) }
+}
+
 /// How far the Timeline reaches, in seconds: ten minutes past the end of the sequence. Premiere
 /// Pro's Timeline does the same (on a 6 s sequence its view stops with 00:10:06 at the right
 /// edge). The view cannot be scrolled past it and the scroll bar spans it.

@@ -46,8 +46,8 @@ use interact::{interact, move_transition_preview, preview_drag};
 #[cfg(test)]
 use layout::new_track_at;
 pub(crate) use layout::reveal_playhead;
-use layout::video_row_tops;
 pub use layout::{Layout, Row, max_scroll, min_pps, scroll_to_reveal, timeline_extent, zoom_about};
+use layout::{fitted_track_h, video_row_tops};
 #[cfg(test)]
 pub(crate) use menus::{CLIP_MENU, EDIT_POINT_TYPES};
 use ruler::draw_top;
@@ -307,6 +307,8 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
 
     // ---- sequence tabs strip (top-left header block)
     // ---- animated zoom / scroll
+    // a sequence shown for the first time (no saved view) also fits its video tracks below
+    let fresh = app.ui.timeline.fit_pending;
     animate_view(app, &ctx, content, seq_id, seq);
     let pps = app.ui.timeline.pps;
     let scroll = app.ui.timeline.scroll;
@@ -320,10 +322,13 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let split_y = tracks_area.min.y + (tracks_area.height() - DIVIDER_H) * app.ui.timeline.split;
     let video_area = Rect::from_min_max(pos2(rect.min.x, tracks_area.min.y), pos2(content.max.x, split_y));
     let audio_area = Rect::from_min_max(pos2(rect.min.x, split_y + DIVIDER_H), pos2(content.max.x, tracks_area.max.y - MASTER_H));
+    let nv = seq.video_tracks.len();
+    if fresh && !app.studio.classic {
+        app.ui.timeline.video_track_h = fitted_track_h(video_area.height(), nv, app.ui.timeline.video_track_h);
+    }
     let vh = app.ui.timeline.video_track_h;
     let ah = app.ui.timeline.audio_track_h;
     let mut rows = Vec::new();
-    let nv = seq.video_tracks.len();
     let (video_tops, max_vs) = video_row_tops(video_area, nv, vh, &mut app.ui.timeline.v_scroll);
     for ((i, tr), top) in seq.video_tracks.iter().enumerate().zip(video_tops) {
         let rect = Rect::from_min_max(pos2(content.min.x, top), pos2(content.max.x, top + vh));
@@ -1282,6 +1287,18 @@ mod new_track_tests {
         // scrolled to the bottom, V1..V3 fill the area as before
         let mut v_scroll = 0.0;
         assert_eq!(video_row_tops(area, 3, 50.0, &mut v_scroll).0, vec![100.0, 50.0, 0.0]);
+    }
+
+    #[test]
+    fn studio_first_view_fits_the_video_tracks_whole() {
+        assert_eq!(fitted_track_h(155.0, 3, 60.0), 51.0, "three whole rows instead of 2.6");
+        assert_eq!(fitted_track_h(400.0, 3, 60.0), 60.0, "never taller than asked");
+        assert_eq!(fitted_track_h(40.0, 3, 60.0), 26.0, "never below the minimized height");
+        assert_eq!(fitted_track_h(f32::NAN, 3, 60.0), 60.0);
+        assert_eq!(fitted_track_h(100.0, 0, 60.0), 60.0);
+        let mut v_scroll = 0.0;
+        let area = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 155.0));
+        assert!(video_row_tops(area, 3, 51.0, &mut v_scroll).0.iter().all(|&top| top >= 0.0), "no row starts above the area");
     }
 }
 

@@ -9,8 +9,8 @@ use egui_kittest::Harness;
 use filmcraft_engine::Session;
 
 use super::home::tests::{assert_fits, snapshot};
-use super::tests::{click_id, harness_with, rect_of};
 use super::team_screen::{self, REEL_PRESET};
+use super::tests::{click_id, harness_with, rect_of};
 use crate::FilmcraftApp;
 use crate::codex_panel::{CodexEvent, CodexLink, CodexRequest};
 use crate::team::{self, Stage, TaskState};
@@ -87,7 +87,16 @@ fn studio_team_form_validates_then_prepares_the_project_and_starts() {
     for (w, hgt) in [(1440.0, 900.0), (1100.0, 620.0)] {
         let mut r = form(w, hgt);
         assert_fits(&r.h, w, hgt, "team.form.");
-        for id in ["team.form.material", "team.form.briefing", "team.form.recipe", "team.form.duration", "team.form.format.2", "team.form.provider.claude", "team.form.create", "team.form.back"] {
+        for id in [
+            "team.form.material",
+            "team.form.briefing",
+            "team.form.recipe",
+            "team.form.duration",
+            "team.form.format.2",
+            "team.form.provider.claude",
+            "team.form.create",
+            "team.form.back",
+        ] {
             assert!(r.h.state().auto.find(id).is_some(), "{id} missing at {w}×{hgt}");
         }
         if w > 1400.0 {
