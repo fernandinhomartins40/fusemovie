@@ -216,6 +216,99 @@ fn studio_home_shows_for_an_empty_project() {
     }
 }
 
+/// The owner's 1920×1028 window and the laptop size, in Portuguese: the AI panel's status line
+/// is whole inside the window, its title follows the provider, and the Claude Code | Codex switch
+/// saves the choice and starts that backend in place of the running one.
+#[test]
+fn studio_ai_panel_fits_and_switches_provider() {
+    use crate::codex_panel::{CodexEvent, CodexLink};
+    use egui_kittest::kittest::Queryable;
+    use std::{cell::RefCell, rc::Rc};
+    for (w, hh) in [(1920.0, 1028.0), (1100.0, 620.0)] {
+        let started = Rc::new(RefCell::new(Vec::<&str>::new()));
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let mut a = app();
+        a.session.prefs.general.interface_language = "pt-br".into();
+        for name in ["claude", "codex"] {
+            let (started, events) = (started.clone(), events.clone());
+            let hook: crate::codex_panel::CodexStartFn = Box::new(move |_| {
+                started.borrow_mut().push(name);
+                let (tx, _requests) = std::sync::mpsc::channel();
+                let (ev, rx) = std::sync::mpsc::channel();
+                // Nobody signed in: the status line shows its sign-in button.
+                ev.send(CodexEvent::Account(None)).unwrap();
+                events.borrow_mut().push((ev, _requests));
+                Ok(CodexLink { tx, rx })
+            });
+            if name == "claude" {
+                a.hooks.claude = Some(hook);
+            } else {
+                a.hooks.codex = Some(hook);
+            }
+        }
+        crate::codex_panel::toggle(&mut a);
+        let mut h = harness_with(a, w, hh);
+        h.run_steps(4);
+        assert_eq!(*started.borrow(), ["claude"], "Claude Code by default at {w}×{hh}");
+        let status = rect_of(&h, "studio.status").unwrap();
+        let check = |h: &Harness<'static, FilmcraftApp>, name: &str, sign_in: &str| {
+            let title = rect_of(h, "codex.title").unwrap_or_else(|| panic!("no title at {w}×{hh}"));
+            assert!(h.query_all_by_label(name).count() >= 2, "the title (and the switch) say {name}");
+            let foot = rect_of(h, "codex.footer").unwrap();
+            assert!(
+                foot.top() > title.bottom() && foot.bottom() <= status.top() + 0.5 && foot.right() <= w,
+                "status line {foot:?} whole above {status:?} at {w}×{hh}"
+            );
+            // the sign-in card has one too; the status line's is the one inside it
+            let whole = h.get_all_by_label(sign_in).any(|n| foot.contains_rect(n.rect()) && n.rect().height() >= 28.0);
+            assert!(whole, "{sign_in} whole in {foot:?} at {w}×{hh}");
+            for id in ["codex.provider.claude", "codex.provider.codex"] {
+                let r = rect_of(h, id).unwrap();
+                assert!(r.height() >= 30.0 && r.right() <= w, "{id} {r:?}");
+            }
+        };
+        check(&h, "Claude Code", "Entrar com o Claude");
+        click_id(&mut h, "codex.provider.codex");
+        h.run_steps(3);
+        assert_eq!(h.state().session.prefs.general.ai_provider, "codex");
+        assert_eq!(*started.borrow(), ["claude", "codex"], "the Codex backend replaces Claude Code's");
+        check(&h, "Codex", "Entrar com o ChatGPT");
+        click_id(&mut h, "codex.provider.claude");
+        h.run_steps(3);
+        assert_eq!(h.state().session.prefs.general.ai_provider, "claude");
+        assert_eq!(*started.borrow(), ["claude", "codex", "claude"]);
+        check(&h, "Claude Code", "Entrar com o Claude");
+    }
+}
+
+/// "Linha do tempo" is whole in its tab (only the icon, with a tip, when compact), and the
+/// Timeline opens with no video track cut at the top.
+#[test]
+fn studio_strip_tabs_fit_their_names_and_the_tracks_show_whole() {
+    for (w, hh) in [(1920.0, 1028.0), (1440.0, 900.0), (1100.0, 620.0)] {
+        let mut a = app();
+        a.session.prefs.general.interface_language = "pt-br".into();
+        let h = harness_with(a, w, hh);
+        let tab = rect_of(&h, "studio.strip.timeline").unwrap();
+        let body = rect_of(&h, "panel.Timeline").unwrap();
+        if style::compact(&h.ctx) {
+            assert!(tab.width() <= 40.0, "compact: the icon alone");
+        } else {
+            let text = h.ctx.fonts_mut(|f| f.layout_no_wrap("Linha do tempo".into(), crate::theme::Tokens::ui(13.0), egui::Color32::PLACEHOLDER).size().x);
+            assert!(tab.left() + 32.0 + text <= tab.right() && tab.right() < body.left(), "{text} in {tab:?} at {w}×{hh}");
+        }
+        let layout = h.state().tl.layout.clone().unwrap();
+        let video = layout.rows.iter().filter(|r| r.kind == filmcraft_project::TrackKind::Video);
+        // a point of slack: at 1100×620 the minimized 26 rows need 78 of ~77.4
+        let top = layout.content.top();
+        assert!(
+            video.clone().all(|r| r.rect.top() >= top - 1.0),
+            "a video track cut at the top at {w}×{hh}: {:?} above {top}",
+            video.map(|r| r.rect).collect::<Vec<_>>()
+        );
+    }
+}
+
 /// Offscreen PNGs of every mode at both sizes into `docs/redesign/fusemovie/`, when
 /// `FUSE_STUDIO_SNAPSHOTS` is set (it needs a wgpu adapter).
 #[test]
@@ -225,7 +318,7 @@ fn studio_snapshots() {
     }
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/redesign/fusemovie");
     std::fs::create_dir_all(&dir).unwrap();
-    for (w, hh) in [(1440.0, 900.0), (1100.0, 620.0)] {
+    for (w, hh) in [(1920.0, 1028.0), (1440.0, 900.0), (1100.0, 620.0)] {
         for (codex, mode) in Mode::ALL.into_iter().map(|m| (false, m)).chain([(true, Mode::Assemble)]) {
             let mut a = app();
             a.studio.mode = mode;

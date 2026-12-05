@@ -3765,7 +3765,7 @@ studio.rail	Panels	Painéis
 	Switch to {name}	Mudar para {name}
 	This account reached its usage limit. Switch to another account to keep going.	Esta conta atingiu o limite de uso. Mude para outra conta para continuar.
 	What do you want to edit or create?	O que você quer editar ou criar?
-	Codex stopped.	O Codex parou.
+	{ai} stopped.	O {ai} parou.
 	Generating image…	Gerando imagem…
 	Searching the web…	Pesquisando na web…
 	Sign in to ChatGPT in your browser…	Entre no ChatGPT no seu navegador…
@@ -3801,7 +3801,7 @@ studio.rail	Panels	Painéis
 	Downloading the speech model	Baixando o modelo de fala
 	Drag your clips or a folder here	Arraste seus clipes ou uma pasta para cá
 	Getting started	Começando
-	Give Codex your clips and a briefing, and it assembles a first cut you can keep editing: cuts, titles, captions, music and color.	Dê ao Codex seus clipes e um briefing, e ele monta um primeiro corte que você continua editando: cortes, títulos, legendas, música e cor.
+	Give {ai} your clips and a briefing, and it assembles a first cut you can keep editing: cuts, titles, captions, music and color.	Dê ao {ai} seus clipes e um briefing, e ele monta um primeiro corte que você continua editando: cortes, títulos, legendas, música e cor.
 	Importing	Importando
 	Keep	Manter
 	Music (optional)	Trilha (opcional)
@@ -3817,7 +3817,7 @@ studio.rail	Panels	Painéis
 	Transition	Transição
 	Try again	Tentar de novo
 	Usage limit reached: switch accounts on the panel to continue	Limite de uso atingido: troque de conta no painel para continuar
-	Waiting for Codex: sign in on the panel if it asks	Aguardando o Codex: entre na conta pelo painel se ele pedir
+	Waiting for {ai}: sign in on the panel if it asks	Aguardando o {ai}: entre na conta pelo painel se ele pedir
 	What the video is about, who it is for, the order of the scenes, the length, the titles and names to show…	Sobre o que é o vídeo, para quem, a ordem das cenas, a duração, os títulos e nomes a mostrar…
 	Write the briefing: what the video should be.	Escreva o briefing: como o vídeo deve ser.
 	Writing the title	Escrevendo o título

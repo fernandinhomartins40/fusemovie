@@ -486,7 +486,7 @@ pub(crate) fn tick(app: &mut FilmcraftApp) {
 }
 
 fn stopped_reason(app: &FilmcraftApp) -> String {
-    codex_panel::last_error(app).unwrap_or_else(|| tl!("Codex stopped.").to_string())
+    codex_panel::last_error(app).unwrap_or_else(|| tlf!("{ai} stopped.", ai = codex_panel::provider_name(app)))
 }
 
 fn restore_model(app: &mut FilmcraftApp) {
@@ -542,6 +542,7 @@ fn dialog(app: &mut FilmcraftApp, ctx: &egui::Context) {
     let mut asks = Vec::new();
     let mut auto: Vec<(&str, Rect, &str)> = Vec::new();
     let codex = &app.codex;
+    let ai = codex_panel::provider_name(app);
     let frame = egui::Frame::new().fill(t.card).stroke(Stroke::new(1.0, t.card_border)).corner_radius(14.0).inner_margin(22.0);
     egui::Modal::new(egui::Id::unique("create-ai-dialog")).frame(frame).show(ctx, |ui| {
         ui.set_width((ctx.content_rect().width() - 80.0).clamp(280.0, 540.0));
@@ -559,7 +560,7 @@ fn dialog(app: &mut FilmcraftApp, ctx: &egui::Context) {
             });
         });
         ui.add_space(4.0);
-        let intro = tl!("Give Codex your clips and a briefing, and it assembles a first cut you can keep editing: cuts, titles, captions, music and color.");
+        let intro = tlf!("Give {ai} your clips and a briefing, and it assembles a first cut you can keep editing: cuts, titles, captions, music and color.", ai);
         ui.add(egui::Label::new(RichText::new(intro).size(13.5).color(t.text_dim)).wrap());
         ui.add_space(12.0);
         let area = drop_area(ui, &t, &d.media);
@@ -845,7 +846,7 @@ fn bar_content(app: &mut FilmcraftApp, ui: &mut Ui, t: &Tokens, stage: &Stage, (
         }
         Stage::Waiting => {
             ui.add(egui::Spinner::new().size(16.0).color(t.accent));
-            text(ui, tl!("Waiting for Codex: sign in on the panel if it asks"));
+            text(ui, &tlf!("Waiting for {ai}: sign in on the panel if it asks", ai = codex_panel::provider_name(app)));
             button(app, ui, "createAi.stop", tl!("Stop"), false, Bar::Stop);
         }
         Stage::Working => {

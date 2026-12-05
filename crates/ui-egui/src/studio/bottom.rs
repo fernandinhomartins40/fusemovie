@@ -110,7 +110,7 @@ pub fn strip(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, window_h: f3
         app.studio.strip_frac = ((rect.height() - resp.drag_delta().y) / window_h).clamp(0.15, 0.75);
     }
     let compact = style::compact(ui.ctx());
-    let tabs_w = if compact { 48.0 } else { 124.0 };
+    let tabs_w = tabs_width(ui, compact);
     let card = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(tabs_w - 8.0, (Tab::ALL.len() as f32 * 36.0 + 8.0).min(rect.height() - 16.0)));
     ui.painter().rect(card, style::RADIUS, t.card, Stroke::new(1.0, t.card_border), StrokeKind::Inside);
     for (i, tab) in Tab::ALL.into_iter().enumerate() {
@@ -139,6 +139,20 @@ pub fn strip(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, window_h: f3
     }
     let body = Rect::from_min_max(pos2(rect.left() + tabs_w + 6.0, rect.top() + 1.0), rect.max);
     super::draw_panel(app, ui, panel_of(app.studio.bottom), body);
+}
+
+/// The tab column's width: icons only when compact, else wide enough for the longest translated
+/// name ("Linha do tempo" doesn't fit the English width).
+pub fn tabs_width(ui: &egui::Ui, compact: bool) -> f32 {
+    if compact {
+        return 48.0;
+    }
+    let widest = Tab::ALL
+        .into_iter()
+        .map(|tab| ui.painter().layout_no_wrap(crate::i18n::t(tab.label()).to_owned(), Tokens::ui(13.0), egui::Color32::PLACEHOLDER).size().x)
+        .fold(0.0, f32::max);
+    // the card's 8 + the tab's 4 + the icon's 32 + text + 12 + 4 + 8
+    (widest + 68.0).clamp(124.0, 220.0)
 }
 
 /// The fps as people say it: 25, 29.97, 23.976.

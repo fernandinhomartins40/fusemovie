@@ -477,7 +477,7 @@ fn apply(app: &mut FilmcraftApp, ctx: &egui::Context, act: Act) {
         }
         Act::Redo => {
             let ui = &mut app.studio.team;
-            let mut f = ui.last.clone().unwrap_or_else(|| Form::new(Provider::Codex));
+            let mut f = ui.last.clone().unwrap_or_else(|| Form::new(Provider::default()));
             // the next Create makes the project again, after the open one is saved or closed
             f.prepared = false;
             f.error.clear();

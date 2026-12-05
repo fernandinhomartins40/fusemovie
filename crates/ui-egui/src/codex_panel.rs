@@ -136,14 +136,15 @@ enum Entry {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Provider {
     /// OpenAI Codex (`codex app-server`, ChatGPT sign-in).
-    #[default]
     Codex,
-    /// The user's own Claude Code CLI.
+    /// The user's own Claude Code CLI: the default, it is the better video editor.
+    #[default]
     Claude,
 }
 
 impl Provider {
-    pub const ALL: [Provider; 2] = [Provider::Codex, Provider::Claude];
+    /// In the panel's selector's order: Claude Code first.
+    pub const ALL: [Provider; 2] = [Provider::Claude, Provider::Codex];
 
     /// The saved preference's value.
     pub fn pref(self) -> &'static str {
@@ -153,9 +154,9 @@ impl Provider {
         }
     }
 
-    /// The saved preference; anything unknown is Codex.
+    /// The saved preference; anything unknown is Claude Code, the default.
     pub fn from_pref(s: &str) -> Self {
-        if s == "claude" { Provider::Claude } else { Provider::Codex }
+        if s == "codex" { Provider::Codex } else { Provider::Claude }
     }
 
     fn name(self) -> &'static str {
@@ -527,6 +528,11 @@ pub(crate) fn send_as(app: &mut FilmcraftApp, shown: String, prompt: String, fil
     p.request(CodexRequest::Send { text: prompt, files });
 }
 
+/// The name of the AI that answers: the running backend's, else the saved choice's.
+pub(crate) fn provider_name(app: &FilmcraftApp) -> &'static str {
+    if app.codex.link.is_some() { app.codex.provider } else { Provider::from_pref(&app.session.prefs.general.ai_provider) }.name()
+}
+
 /// Start the backend if it isn't running.
 pub(crate) fn ensure_started(app: &mut FilmcraftApp) {
     start_on(app, None);
@@ -673,51 +679,59 @@ pub(crate) fn show_classic(app: &mut FilmcraftApp, ui: &mut Ui, body: Rect) -> R
 pub fn show_in(app: &mut FilmcraftApp, ui: &mut Ui) {
     let t = app.tokens;
     let mut acts = Vec::new();
-    let p = &mut app.codex;
+    // Until a backend runs, the title and the sign-in follow the saved choice.
+    if app.codex.link.is_none() {
+        app.codex.provider = Provider::from_pref(&app.session.prefs.general.ai_provider);
+    }
+    let (p, auto) = (&mut app.codex, &mut app.auto);
     let full = ui.max_rect();
     p.rect = Some(full);
     // The content is drawn in children: without this an enclosing panel would think it is empty.
     ui.expand_to_include_rect(full);
-    header(ui, &t, p, &mut acts);
-    ui.separator();
-    // What the composer and the footer need, measured from the bottom.
-    let below = 96.0 + if p.attachments.is_empty() { 0.0 } else { 30.0 };
-    let list_h = (ui.available_height() - below).max(60.0);
-    egui::ScrollArea::vertical().id_salt("codex-chat").max_height(list_h).min_scrolled_height(list_h).stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
-        ui.spacing_mut().item_spacing.y = 8.0;
-        conversation(ui, &t, p, &mut acts);
+    // Header and composer/status are measured panels, so the status line is never cut off.
+    egui::Panel::top("codex_head").frame(Frame::NONE).show_separator_line(false).show(ui, |ui| {
+        header(ui, &t, p, auto, &mut acts);
+        ui.add_space(6.0);
+        ui.separator();
     });
-    ui.separator();
-    composer(ui, &t, p, &mut acts);
-    footer(ui, &t, p, &mut acts);
+    egui::Panel::bottom("codex_foot").frame(Frame::NONE).show_separator_line(false).show(ui, |ui| {
+        ui.separator();
+        composer(ui, &t, p, &mut acts);
+        ui.add_space(6.0);
+        footer(ui, &t, p, auto, &mut acts);
+    });
+    egui::CentralPanel::no_frame().show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt("codex-chat").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
+            conversation(ui, &t, p, &mut acts);
+        });
+    });
     run(app, acts);
 }
 
-/// "Codex" … New Chat, Conversations, More, Close.
-fn header(ui: &mut Ui, t: &Tokens, p: &CodexPanel, acts: &mut Vec<Act>) {
+/// Header buttons' height (the design's 30–38).
+const BUTTON_H: f32 = 30.0;
+
+/// "Claude Code" … New Chat, Conversations, More, Close; under it the Claude Code | Codex switch.
+fn header(ui: &mut Ui, t: &Tokens, p: &CodexPanel, auto: &mut crate::automation::Registry, acts: &mut Vec<Act>) {
     let running = p.link.is_some();
     ui.horizontal(|ui| {
-        ui.label(RichText::new(p.provider.name()).font(Tokens::ui(15.0)).strong().color(t.text));
+        ui.set_min_height(BUTTON_H);
+        let title = ui.label(RichText::new(p.provider.name()).font(Tokens::ui(17.0)).strong().color(t.text));
+        auto.add_response("codex.title", &title, p.provider.name());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             // Icons, not glyphs: the UI fonts don't have ✕ or ⋯.
-            let close = crate::icons::button(ui, crate::icons::Icon::Close, 20.0, false, t, tl!("Close"));
+            let close = crate::icons::button(ui, crate::icons::Icon::Close, BUTTON_H, false, t, tl!("Close"));
             if crate::widgets::accessible_name(close, tl!("Close")).clicked() {
                 acts.push(Act::Close);
             }
-            let more = crate::widgets::accessible_name(crate::icons::button(ui, crate::icons::Icon::Hamburger, 20.0, false, t, tl!("More")), tl!("More"));
+            let more = crate::widgets::accessible_name(crate::icons::button(ui, crate::icons::Icon::Hamburger, BUTTON_H, false, t, tl!("More")), tl!("More"));
             egui::Popup::menu(&more).show(|ui| {
                 ui.set_min_width(200.0);
                 if let Some(Some(who)) = &p.account {
                     ui.label(RichText::new(who).small().color(t.text_dim));
                     ui.separator();
                 }
-                ui.label(RichText::new(tl!("Provider")).small().color(t.text_dim));
-                for provider in Provider::ALL {
-                    if ui.selectable_label(p.provider == provider, provider.name()).clicked() && p.provider != provider {
-                        acts.push(Act::SetProvider(provider));
-                    }
-                }
-                ui.separator();
                 // Claude Code keeps its own sign-in: no accounts here.
                 if running && p.provider == Provider::Codex {
                     account_buttons(ui, p, acts);
@@ -734,15 +748,42 @@ fn header(ui: &mut Ui, t: &Tokens, p: &CodexPanel, acts: &mut Vec<Act>) {
                     acts.push(if running { Act::Restart } else { Act::Start });
                 }
             });
-            let history = ui.add_enabled(running, egui::Button::new(tl!("Conversations")).small());
+            // Narrow: icons, so the buttons never run over the title.
+            let text_w = |label: &str| ui.painter().layout_no_wrap(label.to_owned(), egui::TextStyle::Button.resolve(ui.style()), t.text).size().x;
+            let pad = 2.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x;
+            let wide = ui.available_width() > text_w(tl!("Conversations")) + text_w(tl!("New Chat")) + 2.0 * pad + 8.0;
+            let button = |ui: &mut Ui, icon, label: &str| {
+                let resp = if wide {
+                    ui.add_enabled(running, egui::Button::new(RichText::new(label).color(t.text)).min_size(vec2(0.0, BUTTON_H)).corner_radius(8.0))
+                } else {
+                    ui.add_enabled_ui(running, |ui| crate::icons::button(ui, icon, BUTTON_H, false, t, label)).inner
+                };
+                crate::widgets::accessible_name(resp, label)
+            };
+            let history = button(ui, crate::icons::Icon::Stopwatch, tl!("Conversations"));
             if history.clicked() {
                 acts.push(Act::Request(CodexRequest::ListThreads));
             }
             egui::Popup::menu(&history).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| thread_list(ui, t, p, acts));
-            if ui.add_enabled(running, egui::Button::new(tl!("New Chat")).small()).clicked() {
+            if button(ui, crate::icons::Icon::Plus, tl!("New Chat")).clicked() {
                 acts.push(Act::Request(CodexRequest::NewChat));
             }
         });
+    });
+    ui.add_space(6.0);
+    // Claude Code | Codex: saved, and the chosen one starts in place of the running one.
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let w = ((ui.available_width() - 4.0) / 2.0).max(60.0);
+        for provider in Provider::ALL {
+            let on = p.provider == provider;
+            let ink = if on { t.primary_text } else { t.text };
+            let resp = ui.add(egui::Button::selectable(on, RichText::new(provider.name()).color(ink)).min_size(vec2(w, BUTTON_H)).corner_radius(8.0));
+            auto.add_response(&format!("codex.provider.{}", provider.pref()), &resp, provider.name());
+            if resp.clicked() && !on {
+                acts.push(Act::SetProvider(provider));
+            }
+        }
     });
 }
 
@@ -939,7 +980,7 @@ fn composer(ui: &mut Ui, t: &Tokens, p: &mut CodexPanel, acts: &mut Vec<Act>) {
 }
 
 /// "● Codex CLI · Connected", and the model menu or the button that fixes what is missing.
-fn footer(ui: &mut Ui, t: &Tokens, p: &CodexPanel, acts: &mut Vec<Act>) {
+fn footer(ui: &mut Ui, t: &Tokens, p: &CodexPanel, auto: &mut crate::automation::Registry, acts: &mut Vec<Act>) {
     let running = p.link.is_some();
     let (status, text) = p.status();
     let dot = match status {
@@ -947,25 +988,31 @@ fn footer(ui: &mut Ui, t: &Tokens, p: &CodexPanel, acts: &mut Vec<Act>) {
         Status::Waiting => Color32::from_rgb(0xe0, 0xa0, 0x30),
         Status::Live => Color32::from_rgb(0x3f, 0xb9, 0x50),
     };
-    ui.horizontal(|ui| {
-        let (r, _) = ui.allocate_exact_size(vec2(10.0, 16.0), Sense::hover());
-        ui.painter().circle_filled(r.center(), 4.0, dot);
-        let cli = if p.provider == Provider::Codex { tl!("Codex CLI") } else { tl!("Claude Code") };
-        ui.add(egui::Label::new(RichText::new(format!("{cli} · {text}")).small().color(t.text_dim)).truncate());
+    let row = ui.horizontal(|ui| {
+        ui.set_min_height(BUTTON_H);
+        // The button first: a narrow panel shortens the status, not the button.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let button = |ui: &mut Ui, label: &str| ui.add(egui::Button::new(label).min_size(vec2(0.0, 28.0)).corner_radius(8.0)).clicked();
             if !running {
-                if ui.small_button(start_label(p.provider, false)).clicked() {
+                if button(ui, start_label(p.provider, false)) {
                     acts.push(Act::Start);
                 }
             } else if p.account == Some(None) && !p.signing_in {
-                if ui.small_button(sign_in_label(p.provider)).clicked() {
+                if button(ui, sign_in_label(p.provider)) {
                     acts.push(Act::Request(CodexRequest::SignIn));
                 }
             } else if matches!(p.account, Some(Some(_))) && !p.models.is_empty() {
                 model_menu(ui, t, p, acts);
             }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(10.0, 16.0), Sense::hover());
+                ui.painter().circle_filled(r.center(), 4.0, dot);
+                let cli = if p.provider == Provider::Codex { tl!("Codex CLI") } else { tl!("Claude Code") };
+                ui.add(egui::Label::new(RichText::new(format!("{cli} · {text}")).small().color(t.text_dim)).truncate());
+            });
         });
     });
+    auto.add("codex.footer", row.response.rect, "AI status");
 }
 
 /// Which model Codex uses: the cheaper ones cost far less of the user's plan.
@@ -1066,6 +1113,14 @@ mod tests {
 
     fn app() -> FilmcraftApp {
         FilmcraftApp::new(filmcraft_engine::Session::default())
+    }
+
+    /// An app whose chat runs Codex (the ChatGPT sign-in, accounts and models).
+    fn codex_app() -> FilmcraftApp {
+        let mut app = app();
+        app.session.prefs.general.ai_provider = "codex".into();
+        app.codex.provider = Provider::Codex;
+        app
     }
 
     #[test]
@@ -1192,7 +1247,10 @@ mod tests {
             }
         }
         toggle(&mut app);
-        assert_eq!((used.get(), app.codex.provider), ("codex", Provider::Codex), "Codex by default");
+        assert_eq!((used.get(), app.codex.provider), ("claude", Provider::Claude), "Claude Code by default");
+        run(&mut app, vec![Act::SetProvider(Provider::Codex)]);
+        assert_eq!((used.get(), app.codex.provider), ("codex", Provider::Codex));
+        assert_eq!(app.session.prefs.general.ai_provider, "codex");
         run(&mut app, vec![Act::SetProvider(Provider::Claude)]);
         assert_eq!((used.get(), app.codex.provider), ("claude", Provider::Claude));
         assert_eq!(app.session.prefs.general.ai_provider, "claude");
@@ -1202,7 +1260,8 @@ mod tests {
         app.codex.reset();
         ensure_started(&mut app);
         assert!(matches!(app.codex.entries.last(), Some(Entry::Error(e)) if e.contains("Claude Code")), "{:?}", app.codex.entries);
-        assert_eq!(Provider::from_pref("anything"), Provider::Codex);
+        assert_eq!(Provider::from_pref("anything"), Provider::Claude);
+        assert_eq!(Provider::from_pref("codex"), Provider::Codex);
     }
 
     #[test]
@@ -1251,7 +1310,7 @@ mod tests {
     #[test]
     fn codex_panel_signs_in_through_the_link() {
         let (link, requests, events) = link();
-        let mut app = app();
+        let mut app = codex_app();
         app.codex.link = Some(link);
         app.codex.open = true;
         let mut h = harness(app);
@@ -1277,7 +1336,7 @@ mod tests {
         let (link, _requests, events) = link();
         let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Option<String>>::new()));
         let seen = asked.clone();
-        let mut app = app();
+        let mut app = codex_app();
         app.codex.link = Some(link);
         app.codex.open = true;
         app.hooks.codex = Some(Box::new(move |account| {
@@ -1289,7 +1348,12 @@ mod tests {
         let mut h = harness(app);
         let account = |id: &str, label: &str| CodexAccount { id: id.into(), label: label.into() };
         events.send(CodexEvent::Account(Some("one@example.com".into()))).unwrap();
-        events.send(CodexEvent::Accounts { list: vec![account("codex-home", "one@example.com"), account("codex-home-2", "two@example.com")], current: "codex-home".into() }).unwrap();
+        events
+            .send(CodexEvent::Accounts {
+                list: vec![account("codex-home", "one@example.com"), account("codex-home-2", "two@example.com")],
+                current: "codex-home".into(),
+            })
+            .unwrap();
         poll(h.state_mut());
         h.run_steps(2);
         assert!(h.query_by_label("Switch to two@example.com").is_none(), "only at the limit, or in the menu");
@@ -1309,7 +1373,7 @@ mod tests {
     fn codex_footer_picks_a_model() {
         let model = |id: &str, name: &str| CodexModel { id: id.into(), name: name.into(), description: format!("{name} description") };
         let (link, requests, events) = link();
-        let mut app = app();
+        let mut app = codex_app();
         app.codex.link = Some(link);
         app.codex.open = true;
         let mut h = harness(app);
