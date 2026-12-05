@@ -177,6 +177,8 @@ pub struct CodexPanel {
     entries: Vec<Entry>,
     input: String,
     busy: bool,
+    /// `busy` as the chat's cursor last showed it.
+    cursor_busy: bool,
     /// `None` until the backend has said; `Some(None)` when nobody is signed in.
     account: Option<Option<String>>,
     /// Where the running (or last) turn's entries start.
@@ -456,6 +458,15 @@ pub fn poll(app: &mut FilmcraftApp) {
     while let Some(event) = app.codex.link.as_ref().and_then(|link| link.rx.try_recv().ok()) {
         images.extend(app.codex.apply(event));
     }
+    // the chat's cursor thinks while a turn runs and stays where its last edit was, ready
+    if app.codex.busy != app.codex.cursor_busy && !app.create_ai.working() {
+        app.codex.cursor_busy = app.codex.busy;
+        let id = crate::agent_cursors::chat_cursor(app);
+        app.agent_cursors.set_thinking(&id, app.codex.busy);
+        if !app.codex.busy {
+            app.agent_cursors.set_label(&id, tl!("Ready"));
+        }
+    }
     for path in images {
         import_image(app, &path);
     }
@@ -530,7 +541,12 @@ pub(crate) fn send_as(app: &mut FilmcraftApp, shown: String, prompt: String, fil
 
 /// The name of the AI that answers: the running backend's, else the saved choice's.
 pub(crate) fn provider_name(app: &FilmcraftApp) -> &'static str {
-    if app.codex.link.is_some() { app.codex.provider } else { Provider::from_pref(&app.session.prefs.general.ai_provider) }.name()
+    provider(app).name()
+}
+
+/// The AI that answers: the running backend's, else the saved choice.
+pub(crate) fn provider(app: &FilmcraftApp) -> Provider {
+    if app.codex.link.is_some() { app.codex.provider } else { Provider::from_pref(&app.session.prefs.general.ai_provider) }
 }
 
 /// Start the backend if it isn't running.

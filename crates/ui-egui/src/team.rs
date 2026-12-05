@@ -393,6 +393,67 @@ pub fn start(app: &mut FilmcraftApp, mut s: TeamStart) -> Result<(), String> {
     Ok(())
 }
 
+/// Longest briefing `team.start` takes, in characters.
+pub const MAX_BRIEFING: usize = 8000;
+
+/// `team.start {briefing, recipe?, duration?, format?}`: the chat's AI starts the team on the open
+/// sequence, with the chat's provider, and the team's column shows. Only the chat may.
+pub(crate) fn chat_start(app: &mut FilmcraftApp, req: &ControlRequest, args: &Value) -> Value {
+    let reply = parse_start(app, req, args).and_then(|s| start(app, s));
+    match reply {
+        Ok(()) => {
+            crate::studio::team_screen::show_run(app);
+            serde_json::json!({"ok": true})
+        }
+        Err(e) => serde_json::json!({"ok": false, "error": e}),
+    }
+}
+
+fn parse_start(app: &FilmcraftApp, req: &ControlRequest, args: &Value) -> Result<TeamStart, String> {
+    if req.agent.as_deref() != Some(crate::agent_cursors::CHAT_AGENT) {
+        return Err(tl!("only the chat's AI starts the team").into());
+    }
+    if !args.is_object() && !args.is_null() {
+        return Err(tl!("team.start takes an object with a briefing.").into());
+    }
+    let briefing = match args.get("briefing") {
+        Some(Value::String(b)) if b.chars().count() > MAX_BRIEFING => return Err(tlf!("The briefing is too long (at most {max} characters).", max = MAX_BRIEFING)),
+        Some(Value::String(b)) => b.trim().to_string(),
+        Some(_) => return Err(tl!("`briefing` must be text.").into()),
+        None => String::new(),
+    };
+    let recipe = match args.get("recipe") {
+        None | Some(Value::Null) => Recipe::TalkingReel,
+        Some(Value::String(r)) => match r.as_str() {
+            "talking_reel" => Recipe::TalkingReel,
+            "product_ad" => Recipe::ProductAd,
+            "tutorial" => Recipe::Tutorial,
+            _ => return Err(tl!("`recipe` must be talking_reel, product_ad or tutorial.").into()),
+        },
+        Some(_) => return Err(tl!("`recipe` must be talking_reel, product_ad or tutorial.").into()),
+    };
+    let duration_s = match args.get("duration") {
+        None | Some(Value::Null) => 30.0,
+        Some(v) => v.as_f64().ok_or_else(|| tl!("`duration` must be a number of seconds.").to_string())?,
+    };
+    let format = match args.get("format") {
+        None | Some(Value::Null) => app.session.active_sequence().map_or("9:16", |q| {
+            let (w, h) = (q.settings.width, q.settings.height);
+            if w > h {
+                "16:9"
+            } else if w == h {
+                "1:1"
+            } else {
+                "9:16"
+            }
+        }),
+        Some(Value::String(f)) if matches!(f.as_str(), "9:16" | "1:1" | "16:9") => f.as_str(),
+        Some(_) => return Err(tl!("`format` must be 9:16, 1:1 or 16:9.").into()),
+    };
+    let provider = crate::codex_panel::provider(app);
+    Ok(TeamStart { briefing, recipe, duration_s, format: format.into(), provider, shots: true })
+}
+
 /// Stop: every agent process ends now (their links are dropped) and the editor unlocks. Cursors
 /// stay where the last real command left them.
 pub fn stop(app: &mut FilmcraftApp) {

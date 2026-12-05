@@ -1218,4 +1218,38 @@ mod tests {
         act(&mut app, &ctx, Bar::Dismiss);
         assert!(app.create_ai.run.is_none() && !app.session.project.items.is_empty());
     }
+
+    /// The chat's edits move the chat's own cursor (either provider tags them "chat"); a failed
+    /// command moves nothing; during Create with AI the cursor is Create with AI's.
+    #[test]
+    fn chat_cursor_follows_the_chats_edits() {
+        use crate::agent_cursors::CHAT_AGENT;
+        let place = json!({"command": "timeline.place", "params": {"item": 1, "seconds": 1.0, "track": "V1"}});
+        {
+            let (mut app, _requests, events) = running_app(demo());
+            let ctx = egui::Context::default();
+            let v1 = app.session.active_sequence().unwrap().video_tracks[0].id;
+            // the turn starts: the chat's cursor thinks (not drawn before its first edit)
+            events.send(CodexEvent::TurnStarted).unwrap();
+            codex_panel::poll(&mut app);
+            assert!(app.agent_cursors.view(CHAT_AGENT).is_some_and(|v| v.thinking && v.place.is_none()));
+            crate::agent_cursors::observe(&mut app, &ctx, Some(CHAT_AGENT), "engine.execute", &place, &json!({"ok": false, "error": "no"}));
+            assert_eq!(app.agent_cursors.view(CHAT_AGENT).and_then(|v| v.place), None, "a failed command moves nothing");
+            crate::agent_cursors::observe(&mut app, &ctx, Some(CHAT_AGENT), "engine.execute", &place, &json!({"ok": true}));
+            let v = app.agent_cursors.view(CHAT_AGENT).unwrap();
+            assert!(matches!(v.place, Some(Place::Timeline(Spot { track: Some(t), .. })) if t == v1), "{:?}", v.place);
+            assert_eq!(v.label, "Placing a clip");
+            // the turn ends: it stays there, ready
+            events.send(CodexEvent::TurnFinished).unwrap();
+            codex_panel::poll(&mut app);
+            let v = app.agent_cursors.view(CHAT_AGENT).unwrap();
+            assert!(!v.thinking && v.place.is_some() && v.label == "Ready", "{v:?}");
+        }
+        // during Create with AI, the chat's requests go to Create with AI's cursor
+        let (mut app, _requests, events) = running_app(demo());
+        working(&mut app, &events, true);
+        crate::agent_cursors::observe(&mut app, &egui::Context::default(), Some(CHAT_AGENT), "engine.execute", &place, &json!({"ok": true}));
+        assert!(app.agent_cursors.view(CURSOR).is_some_and(|v| v.place.is_some()));
+        assert!(app.agent_cursors.view(CHAT_AGENT).is_none());
+    }
 }

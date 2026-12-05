@@ -199,3 +199,76 @@ fn studio_team_column_leaves_the_timeline_in_compact_windows() {
         assert!(rect_of(&r.h, id).is_some_and(|b| b.left() >= card.left() - 12.0), "{id}");
     }
 }
+
+/// The chat's AI sends `team.start {params}` as `agent`; the control channel's answer.
+fn chat_start(app: &mut FilmcraftApp, agent: Option<&str>, params: serde_json::Value) -> serde_json::Value {
+    let (mut req, rx) = crate::control::ControlRequest::new("engine.execute", serde_json::json!({"command": "team.start", "params": params}));
+    req.agent = agent.map(str::to_string);
+    assert!(team::shots::intercept(app, &egui::Context::default(), &req), "team.start is answered here");
+    rx.try_recv().expect("an answer")
+}
+
+fn demo_app(links: &Links) -> FilmcraftApp {
+    let mut s = Session::default();
+    s.execute("file.openDemoProject", serde_json::json!({})).unwrap();
+    let mut app = FilmcraftApp::new(s);
+    app.hooks.team = Some(fake(links.clone()));
+    app
+}
+
+#[test]
+fn studio_team_start_from_the_chat_starts_the_director_and_shows_the_column() {
+    let links = Links::default();
+    let mut app = demo_app(&links);
+    let reply = chat_start(&mut app, Some(crate::agent_cursors::CHAT_AGENT), serde_json::json!({"briefing": "A reel of the demo clips", "recipe": "product_ad", "duration": 20, "format": "1:1"}));
+    assert_eq!(reply, serde_json::json!({"ok": true}));
+    assert_eq!(team::view(&app).map(|v| v.stage), Some(Stage::Planning));
+    assert!(team_screen::active(&app), "the team's column shows");
+    assert_eq!(app.studio.bottom, super::bottom::Tab::Timeline);
+    let l = links.borrow();
+    let (_, _, rx) = l.iter().find(|(id, ..)| *id == "diretor").expect("the Director started");
+    let Ok(CodexRequest::Send { text, .. }) = rx.try_recv() else { panic!("the Director got no briefing") };
+    assert!(text.contains("A reel of the demo clips") && text.contains("1:1"), "{text}");
+    // a second start while the team works is refused
+    drop(l);
+    let again = chat_start(&mut app, Some("chat"), serde_json::json!({"briefing": "Another"}));
+    assert_eq!(again["ok"], false);
+}
+
+#[test]
+fn studio_team_start_refuses_other_agents_and_hostile_parameters() {
+    let giant = "x".repeat(team::MAX_BRIEFING + 1);
+    let ok = serde_json::json!({"briefing": "Fine"});
+    let cases: Vec<(Option<&str>, serde_json::Value)> = vec![
+        (None, ok.clone()),
+        (Some("montador"), ok.clone()),
+        (Some("chat"), serde_json::json!({})),
+        (Some("chat"), serde_json::json!({"briefing": "   "})),
+        (Some("chat"), serde_json::json!({"briefing": 5})),
+        (Some("chat"), serde_json::json!({"briefing": giant})),
+        (Some("chat"), serde_json::json!(["briefing"])),
+        (Some("chat"), serde_json::json!("briefing")),
+        (Some("chat"), serde_json::json!({"briefing": "b", "recipe": "musical"})),
+        (Some("chat"), serde_json::json!({"briefing": "b", "recipe": 2})),
+        (Some("chat"), serde_json::json!({"briefing": "b", "duration": "30"})),
+        (Some("chat"), serde_json::json!({"briefing": "b", "duration": 0})),
+        (Some("chat"), serde_json::json!({"briefing": "b", "duration": 601})),
+        (Some("chat"), serde_json::json!({"briefing": "b", "duration": -1e308})),
+        (Some("chat"), serde_json::json!({"briefing": "b", "format": "4:3"})),
+        (Some("chat"), serde_json::json!({"briefing": "b", "format": 9})),
+    ];
+    for (agent, params) in cases {
+        let links = Links::default();
+        let mut app = demo_app(&links);
+        let reply = chat_start(&mut app, agent, params.clone());
+        assert_eq!(reply["ok"], false, "{agent:?} {params}");
+        assert!(reply["error"].as_str().is_some_and(|e| !e.is_empty()), "{reply}");
+        assert!(team::view(&app).is_none() && links.borrow().is_empty(), "nothing started for {params}");
+    }
+    // no sequence open: the team's own error
+    let links = Links::default();
+    let mut app = FilmcraftApp::new(Session::default());
+    app.hooks.team = Some(fake(links.clone()));
+    let reply = chat_start(&mut app, Some("chat"), ok);
+    assert!(reply["error"].as_str().is_some_and(|e| e.contains("sequence")), "{reply}");
+}

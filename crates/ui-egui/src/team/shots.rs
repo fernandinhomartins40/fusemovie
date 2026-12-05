@@ -369,12 +369,13 @@ fn command_of(req: &ControlRequest) -> Option<(&str, &Value)> {
     Some((id, req.params.get("params").unwrap_or(&Value::Null)))
 }
 
-/// `team.shot` and `media.importUrl`, which the control channel answers here (the download answers
+/// `team.shot`, `team.start` and `media.importUrl`, which the control channel answers here (the download answers
 /// later). `true` when `req` was one of them.
 pub(crate) fn intercept(app: &mut FilmcraftApp, ctx: &egui::Context, req: &ControlRequest) -> bool {
     let Some((command, args)) = command_of(req) else { return false };
     let reply = match command {
         "team.shot" => shot(app, req, args),
+        "team.start" => super::chat_start(app, req, args),
         "media.importUrl" => match import_url(app, ctx, req, args) {
             Ok(()) => return true,
             Err(e) => json!({"ok": false, "error": e}),
