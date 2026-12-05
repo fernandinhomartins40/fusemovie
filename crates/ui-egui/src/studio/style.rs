@@ -72,13 +72,7 @@ pub fn icon_button(ui: &mut egui::Ui, rect: Rect, id: egui::Id, icon: Icon, acti
         egui::Color32::TRANSPARENT
     };
     p.rect_filled(rect, 8.0, fill);
-    let ink = if active {
-        t.primary_text
-    } else if resp.hovered() {
-        t.text
-    } else {
-        t.icon
-    };
+    let ink = if active { t.primary_text } else if resp.hovered() { t.text } else { t.icon };
     let s = (rect.height() * 0.5).clamp(12.0, 20.0);
     icons::paint(p, Rect::from_center_size(rect.center(), vec2(s, s)), icon, ink);
     resp

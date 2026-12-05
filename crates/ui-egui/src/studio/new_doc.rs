@@ -232,13 +232,7 @@ fn render_presets(app: &mut FilmcraftApp, ui: &mut egui::Ui, r: Rect, c: bool, d
         let top = card.top() + if c { 16.0 } else { 20.0 };
         p.rect_stroke(frame_icon(pos2(card.left() + 22.0, top), vec2(20.0, 14.0), w, h), 2.0, Stroke::new(1.0, t.text_dim), StrokeKind::Inside);
         p.text(pos2(card.left() + 40.0, top), Align2::LEFT_CENTER, format!("{w} × {h}"), Tokens::semibold(13.0), t.text);
-        p.text(
-            pos2(card.left() + 12.0, top + if c { 26.0 } else { 32.0 }),
-            Align2::LEFT_CENTER,
-            format!("{} fps · 48 kHz", fps_label(fps)),
-            Tokens::ui(12.0),
-            t.text_dim,
-        );
+        p.text(pos2(card.left() + 12.0, top + if c { 26.0 } else { 32.0 }), Align2::LEFT_CENTER, format!("{} fps · 48 kHz", fps_label(fps)), Tokens::ui(12.0), t.text_dim);
         if resp.clicked() {
             (d.width, d.height, d.fps, d.sample_rate) = (w, h, fps, 48_000);
             d.error.clear();
@@ -322,9 +316,7 @@ pub(super) fn field_style(t: Tokens, ui: &mut egui::Ui) {
     v.override_text_color = Some(t.text);
     v.extreme_bg_color = t.field_bg;
     v.selection.stroke = Stroke::new(1.0, t.accent);
-    for (w, border) in
-        [(&mut v.widgets.inactive, t.field_border), (&mut v.widgets.hovered, t.text_faint), (&mut v.widgets.active, t.accent), (&mut v.widgets.open, t.accent)]
-    {
+    for (w, border) in [(&mut v.widgets.inactive, t.field_border), (&mut v.widgets.hovered, t.text_faint), (&mut v.widgets.active, t.accent), (&mut v.widgets.open, t.accent)] {
         w.bg_fill = t.field_bg;
         w.weak_bg_fill = t.field_bg;
         w.bg_stroke = Stroke::new(1.0, border);

@@ -176,15 +176,7 @@ fn render_rail(app: &mut FilmcraftApp, ui: &mut egui::Ui, rail: Rect, act: &mut 
 }
 
 /// A rounded icon + label button `h` tall at `min`: amber when `primary`, a card otherwise.
-pub(super) fn button(
-    app: &mut FilmcraftApp,
-    ui: &mut egui::Ui,
-    (min, h): (egui::Pos2, f32),
-    id: &str,
-    label: &str,
-    icon: Option<Icon>,
-    primary: bool,
-) -> Response {
+pub(super) fn button(app: &mut FilmcraftApp, ui: &mut egui::Ui, (min, h): (egui::Pos2, f32), id: &str, label: &str, icon: Option<Icon>, primary: bool) -> Response {
     let t = app.tokens;
     let font = if primary { Tokens::semibold(14.0) } else { Tokens::ui(13.5) };
     let ink = if primary { t.primary_text } else { t.text };
@@ -324,12 +316,7 @@ fn drop_zone(app: &mut FilmcraftApp, ui: &mut egui::Ui, r: Rect, c: bool) -> Res
 /// The outline of a rounded rectangle as a closed polyline, for the dashed border.
 pub(super) fn rounded_outline(r: Rect, radius: f32) -> Vec<egui::Pos2> {
     let rad = radius.min(r.width() / 2.0).min(r.height() / 2.0).max(0.0);
-    let corners = [
-        (r.right() - rad, r.top() + rad, -90.0_f32),
-        (r.right() - rad, r.bottom() - rad, 0.0),
-        (r.left() + rad, r.bottom() - rad, 90.0),
-        (r.left() + rad, r.top() + rad, 180.0),
-    ];
+    let corners = [(r.right() - rad, r.top() + rad, -90.0_f32), (r.right() - rad, r.bottom() - rad, 0.0), (r.left() + rad, r.bottom() - rad, 90.0), (r.left() + rad, r.top() + rad, 180.0)];
     let mut pts = Vec::with_capacity(4 * 7 + 1);
     for (cx, cy, start) in corners {
         for k in 0..=6 {

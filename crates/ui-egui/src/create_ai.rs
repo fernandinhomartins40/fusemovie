@@ -36,8 +36,7 @@ const AUDIO_EXTS: [&str; 7] = ["wav", "mp3", "m4a", "aac", "flac", "ogg", "opus"
 const IMAGE_EXTS: [&str; 6] = ["png", "jpg", "jpeg", "tif", "tiff", "webp"];
 
 /// The stages Codex announces with a `[[n]]` tag, in order. Keep them in step with [`RECIPE`].
-const STEPS: [&str; 6] =
-    ["Looking at the clips", "Transcribing the speech", "Assembling the cut", "Captions and titles", "Music and color", "Checking the result"];
+const STEPS: [&str; 6] = ["Looking at the clips", "Transcribing the speech", "Assembling the cut", "Captions and titles", "Music and color", "Checking the result"];
 /// The same without speech to text: in step with [`RECIPE_NO_SPEECH`].
 const STEPS_NO_SPEECH: [&str; 5] = ["Looking at the clips", "Assembling the cut", "Titles", "Music and color", "Checking the result"];
 
@@ -231,14 +230,7 @@ pub(crate) fn expand(paths: Vec<String>) -> Vec<String> {
         let p = std::path::Path::new(&path);
         if p.is_dir() {
             let mut inside: Vec<String> = std::fs::read_dir(p)
-                .map(|dir| {
-                    dir.filter_map(Result::ok)
-                        .map(|e| e.path())
-                        .filter(|f| f.is_file())
-                        .map(|f| f.to_string_lossy().into_owned())
-                        .filter(|f| is_media(f))
-                        .collect()
-                })
+                .map(|dir| dir.filter_map(Result::ok).map(|e| e.path()).filter(|f| f.is_file()).map(|f| f.to_string_lossy().into_owned()).filter(|f| is_media(f)).collect())
                 .unwrap_or_default();
             inside.sort();
             out.extend(inside);
@@ -383,11 +375,7 @@ pub(crate) fn new_project(app: &mut FilmcraftApp, ctx: &egui::Context, paths: &[
         let errors = v.get("errors").and_then(Value::as_array).map(|e| e.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("; ")).unwrap_or_default();
         return Err(if errors.is_empty() { tl!("No video, audio or image files there.").into() } else { errors });
     }
-    let format = items
-        .iter()
-        .filter_map(|i| app.session.project.item(ItemId(*i)))
-        .filter_map(|it| it.as_media())
-        .find_map(|m| m.info.video.as_ref().map(|v| (v.width, v.height, v.frame_rate.sane().as_f64())));
+    let format = items.iter().filter_map(|i| app.session.project.item(ItemId(*i))).filter_map(|it| it.as_media()).find_map(|m| m.info.video.as_ref().map(|v| (v.width, v.height, v.frame_rate.sane().as_f64())));
     let mut params = json!({"name": tl!("Assembly")});
     if let (Some((w, h, fps)), Some(o)) = (format, params.as_object_mut()) {
         if w > 0 && h > 0 {
@@ -572,8 +560,7 @@ fn dialog(app: &mut FilmcraftApp, ctx: &egui::Context) {
             });
         });
         ui.add_space(4.0);
-        let intro =
-            tlf!("Give {ai} your clips and a briefing, and it assembles a first cut you can keep editing: cuts, titles, captions, music and color.", ai);
+        let intro = tlf!("Give {ai} your clips and a briefing, and it assembles a first cut you can keep editing: cuts, titles, captions, music and color.", ai);
         ui.add(egui::Label::new(RichText::new(intro).size(13.5).color(t.text_dim)).wrap());
         ui.add_space(12.0);
         let area = drop_area(ui, &t, &d.media);
@@ -624,8 +611,7 @@ fn dialog(app: &mut FilmcraftApp, ctx: &egui::Context) {
             });
         }
         ui.add_space(10.0);
-        let warning =
-            tl!("This can take over an hour and use a lot of your plan. The editor stays locked until it finishes, and you can stop whenever you want.");
+        let warning = tl!("This can take over an hour and use a lot of your plan. The editor stays locked until it finishes, and you can stop whenever you want.");
         ui.add(egui::Label::new(RichText::new(warning).size(12.5).color(t.text_dim)).wrap());
         if let Some(error) = &d.error {
             ui.add_space(6.0);
@@ -793,21 +779,14 @@ fn progress(app: &mut FilmcraftApp, ctx: &egui::Context) {
         _ => s,
     };
     let mut clicked = None;
-    egui::Area::new(egui::Id::unique("create-ai-progress"))
-        .order(egui::Order::Tooltip)
-        .pivot(Align2::CENTER_BOTTOM)
-        .fixed_pos(pos2(room.center().x, room.bottom() - 48.0))
-        .show(ctx, |ui| {
-            egui::Frame::new().fill(t.card).stroke(Stroke::new(1.0, t.card_border)).corner_radius(12.0).inner_margin(egui::Margin::symmetric(14, 9)).show(
-                ui,
-                |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 10.0;
-                        bar_content(app, ui, &t, &stage, (step, names), minutes, &mut clicked);
-                    });
-                },
-            );
+    egui::Area::new(egui::Id::unique("create-ai-progress")).order(egui::Order::Tooltip).pivot(Align2::CENTER_BOTTOM).fixed_pos(pos2(room.center().x, room.bottom() - 48.0)).show(ctx, |ui| {
+        egui::Frame::new().fill(t.card).stroke(Stroke::new(1.0, t.card_border)).corner_radius(12.0).inner_margin(egui::Margin::symmetric(14, 9)).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                bar_content(app, ui, &t, &stage, (step, names), minutes, &mut clicked);
+            });
         });
+    });
     if let Some(run) = app.create_ai.run.as_mut() {
         run.drawn = true;
     }
@@ -851,15 +830,7 @@ fn act(app: &mut FilmcraftApp, ctx: &egui::Context, bar: Bar) {
     }
 }
 
-fn bar_content(
-    app: &mut FilmcraftApp,
-    ui: &mut Ui,
-    t: &Tokens,
-    stage: &Stage,
-    (step, names): (Option<usize>, &[&str]),
-    minutes: u32,
-    clicked: &mut Option<Bar>,
-) {
+fn bar_content(app: &mut FilmcraftApp, ui: &mut Ui, t: &Tokens, stage: &Stage, (step, names): (Option<usize>, &[&str]), minutes: u32, clicked: &mut Option<Bar>) {
     let mut button = |app: &mut FilmcraftApp, ui: &mut Ui, id: &str, label: &str, primary: bool, then: Bar| {
         if crate::panels::file_dialogs::button(app, ui, id, label, primary) {
             *clicked = Some(then);
@@ -931,8 +902,8 @@ mod tests {
 
     use super::*;
     use crate::agent_cursors::{Place, Spot, spot_in, spot_pos};
-    use codex_panel::{CodexEvent, CodexLink, CodexModel, CodexRequest};
     use filmcraft_time::Tick;
+    use codex_panel::{CodexEvent, CodexLink, CodexModel, CodexRequest};
 
     fn running_app(session: Session) -> (FilmcraftApp, Receiver<CodexRequest>, Sender<CodexEvent>) {
         let (tx, requests) = std::sync::mpsc::channel();
@@ -1050,13 +1021,7 @@ mod tests {
         assert!(h.state().create_ai.dialog_open());
         assert!(h.state().auto.find("createAi.create").is_some());
         assert!(h.query_all_by_label("Choose clips").next().is_some(), "the drop area");
-        h.event(egui::Event::Key {
-            key: egui::Key::Escape,
-            physical_key: Some(egui::Key::Escape),
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        });
+        h.event(egui::Event::Key { key: egui::Key::Escape, physical_key: Some(egui::Key::Escape), pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
         for _ in 0..3 {
             h.step();
         }
@@ -1071,9 +1036,7 @@ mod tests {
         let mut h = egui_kittest::Harness::builder().build_ui_state(
             |ui, (app, seen): &mut (FilmcraftApp, Vec<egui::Key>)| {
                 filter_keys(app, ui.ctx());
-                seen.extend(ui.input(|i| {
-                    i.events.iter().filter_map(|e| if let egui::Event::Key { key, pressed: true, .. } = e { Some(*key) } else { None }).collect::<Vec<_>>()
-                }));
+                seen.extend(ui.input(|i| i.events.iter().filter_map(|e| if let egui::Event::Key { key, pressed: true, .. } = e { Some(*key) } else { None }).collect::<Vec<_>>()));
             },
             (app, Vec::new()),
         );
@@ -1125,13 +1088,7 @@ mod tests {
         assert_eq!(requests.try_recv().ok(), Some(CodexRequest::SetModel(DEFAULT_MODEL.into())));
         let Ok(CodexRequest::Send { text, files }) = requests.try_recv() else { panic!("no recipe") };
         assert!(files.is_empty(), "the clips are in the bin");
-        assert!(
-            text.contains("[[1]]")
-                && text.contains("\"Assembly\"")
-                && text.contains("A one-minute story")
-                && !text.contains("{language}")
-                && !text.contains("{briefing}")
-        );
+        assert!(text.contains("[[1]]") && text.contains("\"Assembly\"") && text.contains("A one-minute story") && !text.contains("{language}") && !text.contains("{briefing}"));
         assert_eq!(app.create_ai.run.as_ref().unwrap().stage, Stage::Working);
         events.send(CodexEvent::TurnFinished).unwrap();
         codex_panel::poll(&mut app);

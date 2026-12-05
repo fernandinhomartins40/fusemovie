@@ -61,16 +61,7 @@ fn studio_shell_renders_at_1440_and_1100() {
         for mode in Mode::ALL {
             h.state_mut().studio.mode = mode;
             h.run_steps(3);
-            for id in [
-                "studio.menu",
-                "studio.search",
-                "studio.export",
-                "studio.mode.assemble",
-                "studio.tool.Razor",
-                "panel.Program",
-                "panel.Timeline",
-                "studio.status",
-            ] {
+            for id in ["studio.menu", "studio.search", "studio.export", "studio.mode.assemble", "studio.tool.Razor", "panel.Program", "panel.Timeline", "studio.status"] {
                 let r = rect_of(&h, id).unwrap_or_else(|| panic!("{id} missing at {w}×{hh} in {mode:?}"));
                 assert!(r.left() >= 0.0 && r.right() <= w + 1.0 && r.bottom() <= hh + 1.0, "{id} {r:?} outside {w}×{hh}");
             }

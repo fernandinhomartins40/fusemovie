@@ -155,8 +155,7 @@ fn track_in(seq: &Sequence, v: Option<&Value>) -> Option<TrackId> {
 /// its time (`time` ticks, `frame` or `seconds`) and `track`.
 pub(crate) fn spot_in(app: &FilmcraftApp, params: &Value) -> Option<Spot> {
     let seq = app.session.active_sequence()?;
-    let clip =
-        params.get("clip").and_then(Value::as_u64).or_else(|| params.get("clips").and_then(Value::as_array).and_then(|a| a.first()).and_then(Value::as_u64));
+    let clip = params.get("clip").and_then(Value::as_u64).or_else(|| params.get("clips").and_then(Value::as_array).and_then(|a| a.first()).and_then(Value::as_u64));
     if let Some((track, it)) = clip.and_then(|c| seq.find_item(ClipId(c))) {
         let time = if params.get("edge").and_then(Value::as_str) == Some("out") { it.end() } else { it.start };
         return Some(Spot { time, track: Some(track) });
@@ -319,8 +318,7 @@ pub fn paint(app: &mut FilmcraftApp, ctx: &Context) {
 /// An arrow with its tip at `tip`: filled, a 1.5 px outline and a soft shadow under it.
 fn paint_pointer(p: &egui::Painter, tip: Pos2, fill: Color32, line: Color32) {
     let arrow = |origin: Pos2, fill: Color32, stroke: Stroke| {
-        let pts: Vec<Pos2> =
-            [(0.0, 0.0), (0.0, 17.0), (4.5, 13.0), (8.0, 20.0), (11.0, 18.5), (7.5, 12.0), (13.0, 12.0)].iter().map(|&(x, y)| origin + vec2(x, y)).collect();
+        let pts: Vec<Pos2> = [(0.0, 0.0), (0.0, 17.0), (4.5, 13.0), (8.0, 20.0), (11.0, 18.5), (7.5, 12.0), (13.0, 12.0)].iter().map(|&(x, y)| origin + vec2(x, y)).collect();
         p.add(egui::Shape::convex_polygon(pts[..3].to_vec(), fill, Stroke::NONE));
         p.add(egui::Shape::convex_polygon(vec![pts[0], pts[2], pts[5], pts[6]], fill, Stroke::NONE));
         p.add(egui::Shape::convex_polygon(vec![pts[2], pts[3], pts[4], pts[5]], fill, Stroke::NONE));
