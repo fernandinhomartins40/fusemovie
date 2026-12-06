@@ -37,6 +37,7 @@ mod file_filters;
 mod graphics;
 mod higgsfield;
 mod logging;
+mod motion;
 #[cfg(target_os = "macos")]
 mod native_color;
 #[cfg(target_os = "macos")]

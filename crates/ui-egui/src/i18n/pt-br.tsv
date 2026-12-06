@@ -3950,3 +3950,9 @@ team.role	Reviewer	Revisor
 	`recipe` must be talking_reel, product_ad or tutorial.	`recipe` precisa ser talking_reel, product_ad ou tutorial.
 	`duration` must be a number of seconds.	`duration` precisa ser um número de segundos.
 	`format` must be 9:16, 1:1 or 16:9.	`format` precisa ser 9:16, 1:1 ou 16:9.
+	Motion graphics are not available: Node.js was not found. Reinstall the app to get it back.	Motion graphics não estão disponíveis: o Node.js não foi encontrado. Reinstale o app para recuperá-lo.
+	Motion graphics (animated titles, openers, lower thirds) need FFmpeg, which is not installed.	Motion graphics (títulos animados, aberturas, lower thirds) precisam do FFmpeg, que não está instalado.
+	Install FFmpeg	Instalar FFmpeg
+	Opens a window that installs FFmpeg with winget. The app notices when it is done.	Abre uma janela que instala o FFmpeg pelo winget. O app percebe sozinho quando terminar.
+	Could not open the FFmpeg installer.	Não foi possível abrir o instalador do FFmpeg.
+	Install FFmpeg with your package manager, then start a new conversation.	Instale o FFmpeg pelo gerenciador de pacotes do sistema e depois comece uma nova conversa.

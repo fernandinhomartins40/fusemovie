@@ -42,6 +42,19 @@ pub enum CodexRequest {
     ListThreads,
     /// Continue a saved conversation.
     Resume(String),
+    /// The open project's file (`None`: not saved): motion graphics are made in a folder beside it.
+    Project(Option<String>),
+    /// Open the FFmpeg installer (winget) in a window of its own; the backend reports when it is found.
+    InstallFfmpeg,
+}
+
+/// Why motion graphics (HyperFrames) cannot run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MotionNotice {
+    /// No Node.js: HyperFrames cannot run at all.
+    NoNode,
+    /// No FFmpeg: HyperFrames cannot render; the panel offers to install it.
+    NoFfmpeg,
 }
 
 /// A conversation saved on this computer.
@@ -87,7 +100,10 @@ pub enum CodexEvent {
     /// Who is signed in (`None`: nobody).
     Account(Option<String>),
     /// The accounts signed in on this computer and the one in use, by id.
-    Accounts { list: Vec<CodexAccount>, current: String },
+    Accounts {
+        list: Vec<CodexAccount>,
+        current: String,
+    },
     /// This account has run out of its plan's usage.
     LimitReached,
     /// The conversations saved for this account, newest first.
@@ -95,11 +111,20 @@ pub enum CodexEvent {
     /// A saved conversation was reopened: what it said so far.
     Resumed(Vec<CodexHistory>),
     /// The models on offer and the one in use.
-    Models { models: Vec<CodexModel>, current: Option<String> },
+    Models {
+        models: Vec<CodexModel>,
+        current: Option<String>,
+    },
     /// Streamed text of the assistant message `item`.
-    AssistantDelta { item: String, delta: String },
+    AssistantDelta {
+        item: String,
+        delta: String,
+    },
     /// The finished text of the assistant message `item`.
-    AssistantDone { item: String, text: String },
+    AssistantDone {
+        item: String,
+        text: String,
+    },
     /// A tool call or other step.
     Activity(String),
     /// An image Codex generated, saved at this path.
@@ -109,6 +134,8 @@ pub enum CodexEvent {
     Error(String),
     /// The Codex process ended; the link is dead.
     Exited(String),
+    /// What motion graphics lack (`None`: they can run).
+    Motion(Option<MotionNotice>),
 }
 
 /// The two ends of a running backend.
@@ -124,7 +151,10 @@ pub type CodexStartFn = Box<dyn FnMut(Option<&str>) -> Result<CodexLink, String>
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Entry {
     User(String),
-    Assistant { item: String, text: String },
+    Assistant {
+        item: String,
+        text: String,
+    },
     /// Consecutive tool calls and other steps (the backend's raw lines), shown as one checklist.
     Steps(Vec<String>),
     /// A turn ended after this many steps.
@@ -201,6 +231,10 @@ pub struct CodexPanel {
     rect: Option<Rect>,
     /// The saved conversations, as last listed.
     threads: Vec<CodexThread>,
+    /// What motion graphics lack, as the backend last said.
+    motion: Option<MotionNotice>,
+    /// The project path last sent to the backend (a backend starts with none: not saved).
+    project_sent: Option<String>,
 }
 
 impl CodexPanel {
@@ -327,6 +361,7 @@ impl CodexPanel {
                 self.entries.push(Entry::Error(crate::i18n::t(&why).to_string()));
                 self.reset();
             }
+            CodexEvent::Motion(notice) => self.motion = notice,
         }
         None
     }
@@ -343,6 +378,8 @@ impl CodexPanel {
         self.accounts.clear();
         self.account_id = None;
         self.limit = false;
+        self.motion = None;
+        self.project_sent = None;
     }
 
     /// The signed-in accounts other than the one in use.
@@ -413,7 +450,10 @@ fn step_label(line: &str) -> String {
 
 /// Images Codex can look at itself; any other file is a path it may read.
 pub fn is_reference_image(path: &str) -> bool {
-    std::path::Path::new(path).extension().and_then(|e| e.to_str()).is_some_and(|e| ["png", "jpg", "jpeg", "webp", "gif"].iter().any(|i| e.eq_ignore_ascii_case(i)))
+    std::path::Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| ["png", "jpg", "jpeg", "webp", "gif"].iter().any(|i| e.eq_ignore_ascii_case(i)))
 }
 
 /// Stage tags Create with AI asks for go up to this.
@@ -454,6 +494,7 @@ fn file_name(path: &str) -> String {
 /// Drain the backend's events (every frame, so generated images land even while the chat is
 /// closed).
 pub fn poll(app: &mut FilmcraftApp) {
+    send_project(app);
     let mut images = Vec::new();
     while let Some(event) = app.codex.link.as_ref().and_then(|link| link.rx.try_recv().ok()) {
         images.extend(app.codex.apply(event));
@@ -469,6 +510,15 @@ pub fn poll(app: &mut FilmcraftApp) {
     }
     for path in images {
         import_image(app, &path);
+    }
+}
+
+/// Tell the backend which project is open, when that changed (motion graphics go beside it).
+fn send_project(app: &mut FilmcraftApp) {
+    let p = &mut app.codex;
+    if p.link.is_some() && p.project_sent != app.session.path {
+        p.project_sent = app.session.path.clone();
+        p.request(CodexRequest::Project(app.session.path.clone()));
     }
 }
 
@@ -574,7 +624,11 @@ fn start_on(app: &mut FilmcraftApp, account: Option<&str>) {
         return;
     };
     match start(account) {
-        Ok(link) => app.codex.link = Some(link),
+        Ok(link) => {
+            app.codex.link = Some(link);
+            // Before any message: the first one may go out this frame.
+            send_project(app);
+        }
         // The backend's fixed messages (Codex not installed, …) have catalogue entries.
         Err(e) => app.codex.entries.push(Entry::Error(crate::i18n::t(&e).to_string())),
     }
@@ -846,7 +900,11 @@ fn conversation(ui: &mut Ui, t: &Tokens, p: &CodexPanel, acts: &mut Vec<Act>) {
         ui.add(egui::Label::new(RichText::new(hint).color(t.text_faint)).wrap());
         // The feature people come to the chat for, in amber.
         if p.link.is_some() {
-            let chip = egui::Button::new(RichText::new(tl!("Create a video with AI")).color(t.accent)).fill(t.card).stroke(Stroke::new(1.0, t.accent)).corner_radius(10.0).min_size(vec2(0.0, 30.0));
+            let chip = egui::Button::new(RichText::new(tl!("Create a video with AI")).color(t.accent))
+                .fill(t.card)
+                .stroke(Stroke::new(1.0, t.accent))
+                .corner_radius(10.0)
+                .min_size(vec2(0.0, 30.0));
             if ui.add(chip).on_hover_text(tl!("Create with AI")).clicked() {
                 acts.push(Act::CreateAi);
             }
@@ -881,16 +939,42 @@ fn conversation(ui: &mut Ui, t: &Tokens, p: &CodexPanel, acts: &mut Vec<Act>) {
             }
         }
     }
+    if let Some(notice) = p.motion {
+        motion_card(ui, t, notice, acts);
+    }
     if p.limit {
         card(t).stroke(Stroke::new(1.0, t.accent)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.vertical(|ui| {
-                ui.add(egui::Label::new(RichText::new(tl!("This account reached its usage limit. Switch to another account to keep going.")).color(t.text)).wrap());
+                ui.add(
+                    egui::Label::new(RichText::new(tl!("This account reached its usage limit. Switch to another account to keep going.")).color(t.text)).wrap(),
+                );
                 ui.add_space(6.0);
                 account_buttons(ui, p, acts);
             });
         });
     }
+}
+
+/// Motion graphics cannot run: why, and (no FFmpeg) the button that installs it.
+fn motion_card(ui: &mut Ui, t: &Tokens, notice: MotionNotice, acts: &mut Vec<Act>) {
+    card(t).stroke(Stroke::new(1.0, t.control_border)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.vertical(|ui| {
+            let why = match notice {
+                MotionNotice::NoNode => tl!("Motion graphics are not available: Node.js was not found. Reinstall the app to get it back."),
+                MotionNotice::NoFfmpeg => tl!("Motion graphics (animated titles, openers, lower thirds) need FFmpeg, which is not installed."),
+            };
+            ui.add(egui::Label::new(RichText::new(why).color(t.text_dim)).wrap());
+            if notice == MotionNotice::NoFfmpeg {
+                ui.add_space(6.0);
+                let button = egui::Button::new(RichText::new(tl!("Install FFmpeg")).color(t.accent)).fill(t.card).stroke(Stroke::new(1.0, t.accent));
+                if ui.add(button).on_hover_text(tl!("Opens a window that installs FFmpeg with winget. The app notices when it is done.")).clicked() {
+                    acts.push(Act::Request(CodexRequest::InstallFfmpeg));
+                }
+            }
+        });
+    });
 }
 
 /// The other accounts, one click away, and the way to add one.
@@ -1344,6 +1428,38 @@ mod tests {
         poll(h.state_mut());
         h.run_steps(2);
         assert!(h.query_by_label_contains("Connected").is_some());
+    }
+
+    /// Without FFmpeg the chat says why motion graphics can't render and offers to install it; a
+    /// saved project is named to the backend once.
+    #[test]
+    fn codex_panel_offers_to_install_ffmpeg_and_names_the_project() {
+        let (link, requests, events) = link();
+        let mut app = app();
+        app.codex.link = Some(link);
+        app.codex.open = true;
+        app.session.path = Some("C:/films/a.fcproj".into());
+        let mut h = harness(app);
+        events.send(CodexEvent::Account(Some("Claude".into()))).unwrap();
+        events.send(CodexEvent::Motion(Some(MotionNotice::NoFfmpeg))).unwrap();
+        poll(h.state_mut());
+        poll(h.state_mut());
+        assert_eq!(requests.try_recv().ok(), Some(CodexRequest::Project(Some("C:/films/a.fcproj".into()))));
+        assert!(requests.try_recv().is_err(), "once");
+        h.run_steps(2);
+        assert!(h.query_by_label_contains("need FFmpeg").is_some());
+        h.get_by_label("Install FFmpeg").click();
+        h.run_steps(2);
+        assert_eq!(requests.try_recv().ok(), Some(CodexRequest::InstallFfmpeg));
+        events.send(CodexEvent::Motion(None)).unwrap();
+        poll(h.state_mut());
+        h.run_steps(2);
+        assert!(h.query_by_label("Install FFmpeg").is_none(), "found: the card goes away");
+        events.send(CodexEvent::Motion(Some(MotionNotice::NoNode))).unwrap();
+        poll(h.state_mut());
+        h.run_steps(2);
+        assert!(h.query_by_label_contains("Node.js was not found").is_some());
+        assert!(h.query_by_label("Install FFmpeg").is_none());
     }
 
     /// At the limit the chat offers the other accounts; picking one restarts Codex on it.

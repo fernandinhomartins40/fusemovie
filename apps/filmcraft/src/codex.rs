@@ -188,7 +188,8 @@ pub const NOT_FOUND: &str = "Codex CLI not found: install it (npm install -g @op
 pub fn start(codex: &Path, port: u16, token: &str, cwd: &Path, home: &Path, agent: Option<&str>, ctx: egui::Context) -> Result<CodexLink, String> {
     let cli = find_cli().ok_or("filmcraft-cli was not found next to the app")?;
     // Codex reads skills from its home and from `.agents/skills` where it works
-    crate::skills::install_all(&[home, &cwd.join(".agents")]);
+    crate::skills::install_fusemovie(&home.join("skills"));
+    crate::skills::install_fusemovie(&cwd.join(".agents").join("skills"));
     let mut cmd = Command::new(codex);
     cmd.args(server_args(&cli, port, agent))
         .current_dir(cwd)
@@ -211,6 +212,12 @@ pub fn start(codex: &Path, port: u16, token: &str, cwd: &Path, home: &Path, agen
     let (in_tx, in_rx) = channel::<Input>();
     let (ui_tx, ui_rx) = channel::<CodexRequest>();
     let (ev_tx, ev_rx) = channel::<CodexEvent>();
+    // The chat (no team agent) makes motion graphics, in the app's folder until the panel names a
+    // saved project.
+    let project = agent.is_none().then_some(None);
+    if project.is_some() {
+        let _ = ev_tx.send(CodexEvent::Motion(crate::motion::Tools::find().notice()));
+    }
     let lines = in_tx.clone();
     std::thread::spawn(move || {
         for line in BufReader::new(stdout).lines() {
@@ -234,8 +241,21 @@ pub fn start(codex: &Path, port: u16, token: &str, cwd: &Path, home: &Path, agen
     let cwd = cwd.to_string_lossy().into_owned();
     let home = home.to_path_buf();
     std::thread::spawn(move || {
-        let mut driver =
-            Driver { stdin, next_id: 0, pending: HashMap::new(), thread: None, turn: None, starting: false, queued: Vec::new(), model: None, events: ev_tx, ctx, cwd, home };
+        let mut driver = Driver {
+            stdin,
+            next_id: 0,
+            pending: HashMap::new(),
+            thread: None,
+            turn: None,
+            starting: false,
+            queued: Vec::new(),
+            model: None,
+            events: ev_tx,
+            ctx,
+            cwd,
+            home,
+            project,
+        };
         driver.request("initialize", json!({"clientInfo": {"name": SERVER, "title": APP_NAME, "version": env!("CARGO_PKG_VERSION")}}));
         for input in in_rx {
             match input {
@@ -315,6 +335,9 @@ struct Driver {
     ctx: egui::Context,
     cwd: String,
     home: PathBuf,
+    /// The open project (`Some(None)`: not saved), as the chat last said: motion graphics go beside
+    /// it. `None` (team agents): no motion graphics.
+    project: Option<Option<String>>,
 }
 
 fn text(v: &Value, key: &str) -> Option<String> {
@@ -335,9 +358,21 @@ fn models(result: &Value, configured: Option<&str>) -> (Vec<CodexModel>, Option<
     (list, configured.map(str::to_owned).or(default))
 }
 
-/// How every conversation runs: in the app's Codex folder, read-only, told where it is.
-fn thread_params(cwd: &str) -> Value {
-    json!({"cwd": cwd, "approvalPolicy": "never", "sandbox": "read-only", "developerInstructions": INSTRUCTIONS.replace("{app}", APP_NAME)})
+/// How every conversation runs: in the app's Codex folder, read-only, told where it is. With
+/// motion graphics, in the motion folder, which the sandbox may write (`workspace-write`), with
+/// the network for HyperFrames' first run.
+fn thread_params(cwd: &str, motion: Option<&crate::motion::Setup>) -> Value {
+    let instructions = INSTRUCTIONS.replace("{app}", APP_NAME);
+    match motion {
+        None => json!({"cwd": cwd, "approvalPolicy": "never", "sandbox": "read-only", "developerInstructions": instructions}),
+        Some(m) => json!({
+            "cwd": m.dir.to_string_lossy(),
+            "approvalPolicy": "never",
+            "sandbox": "workspace-write",
+            "config": m.codex_config(),
+            "developerInstructions": format!("{instructions} {}", m.instructions()),
+        }),
+    }
 }
 
 impl Driver {
@@ -358,6 +393,13 @@ impl Driver {
         self.ctx.request_repaint();
     }
 
+    /// A new conversation's settings; motion graphics' skills go in `.agents/skills` of the motion
+    /// folder, where Codex finds a project's skills.
+    fn thread_params(&self) -> Value {
+        let motion = self.project.as_ref().and_then(|p| crate::motion::Setup::new(p.as_deref(), |dir| dir.join(".agents").join("skills")));
+        thread_params(&self.cwd, motion.as_ref())
+    }
+
     fn ui(&mut self, request: CodexRequest) {
         match request {
             CodexRequest::SignIn => self.request("account/login/start", json!({"type": "chatgpt"})),
@@ -368,7 +410,8 @@ impl Driver {
                     self.queued.push((text, files));
                     if !self.starting {
                         self.starting = true;
-                        self.request("thread/start", thread_params(&self.cwd));
+                        let params = self.thread_params();
+                        self.request("thread/start", params);
                     }
                 }
             },
@@ -381,7 +424,7 @@ impl Driver {
             CodexRequest::ListThreads => self.request("thread/list", json!({"limit": THREAD_PAGE})),
             CodexRequest::Resume(id) => {
                 (self.thread, self.turn) = (None, None);
-                let mut params = thread_params(&self.cwd);
+                let mut params = self.thread_params();
                 params["threadId"] = json!(id);
                 self.request("thread/resume", params);
             }
@@ -390,6 +433,12 @@ impl Driver {
                 self.request("config/value/write", json!({"keyPath": "model", "value": model, "mergeStrategy": "replace"}));
                 self.model = Some(model);
             }
+            // Used from the next conversation on (a conversation keeps its folder and settings).
+            CodexRequest::Project(path) => {
+                self.project = Some(path);
+                self.emit(CodexEvent::Motion(crate::motion::Tools::find().notice()));
+            }
+            CodexRequest::InstallFfmpeg => crate::motion::install_ffmpeg(&self.events, &self.ctx),
         }
     }
 
@@ -719,7 +768,7 @@ mod tests {
 
     #[test]
     fn codex_threads_run_read_only_without_approvals_and_know_the_editor() {
-        let p = thread_params("C:/work");
+        let p = thread_params("C:/work", None);
         assert_eq!(p["approvalPolicy"], "never");
         assert_eq!(p["sandbox"], "read-only");
         let instructions = p["developerInstructions"].as_str().unwrap_or_default();
@@ -736,5 +785,32 @@ mod tests {
         let claude = crate::claude::args(Path::new("cli"), 1, &crate::claude::Options::chat(None, None));
         assert!(claude.iter().any(|a| a.contains(r#""--agent","chat"]"#)), "{claude:?}");
         assert_eq!(crate::claude::CHAT_AGENT, filmcraft_ui_egui::agent_cursors::CHAT_AGENT);
+    }
+
+    #[test]
+    fn codex_threads_with_motion_graphics_write_only_in_the_motion_folder() {
+        let motion = crate::motion::Setup {
+            dir: PathBuf::from("C:/Films/Motion"),
+            launcher: PathBuf::from("C:/Films/Motion/.agents/skills/hyperframes/scripts/plugin-cli.mjs"),
+            saved: true,
+            tools: crate::motion::Tools {
+                node: Some("C:/app/node/node.exe".into()),
+                ffmpeg: Some("C:/ff/ffmpeg.exe".into()),
+                ffprobe: Some("C:/ff/ffprobe.exe".into()),
+            },
+        };
+        let p = thread_params("C:/app/codex", Some(&motion));
+        assert_eq!(p["cwd"], "C:/Films/Motion");
+        assert_eq!(p["sandbox"], "workspace-write");
+        assert_eq!(p["approvalPolicy"], "never");
+        assert_eq!(p["config"]["sandbox_workspace_write.network_access"], true);
+        let env = &p["config"]["shell_environment_policy.set"];
+        assert!(env["PATH"].as_str().unwrap_or_default().starts_with("C:/app/node"), "{env}");
+        assert_eq!(env["HYPERFRAMES_FFMPEG_PATH"], "C:/ff/ffmpeg.exe");
+        let instructions = p["developerInstructions"].as_str().unwrap_or_default();
+        assert!(
+            instructions.contains("`fusemovie` MCP tools") && instructions.contains("`hyperframes` skill") && instructions.contains("C:/Films/Motion"),
+            "{instructions}"
+        );
     }
 }

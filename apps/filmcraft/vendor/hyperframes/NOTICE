@@ -1,0 +1,13 @@
+HyperFrames agent skills
+Copyright HeyGen and the HyperFrames contributors
+Licensed under the Apache License, Version 2.0 (LICENSE in this folder).
+
+Source: https://github.com/heygen-com/hyperframes
+Commit: e40861cbb219ba6c93e7a190a871566a41be5913 (HyperFrames CLI 0.10.15)
+Copied: skills/hyperframes and skills/hyperframes-cli, files unchanged.
+Left out: the *.test.mjs files and the font files (and their OFL texts) under
+skills/hyperframes/assets/frame-presets/code-editorial/fonts/.
+
+Fusemovie embeds these files in the app and writes them to the AI's skills folder
+(apps/filmcraft/src/skills.rs). The HyperFrames CLI itself is not included: npx
+downloads it from npm (package "hyperframes", Apache-2.0) on first use.
