@@ -32,3 +32,13 @@ Effects ou DaVinci. O HyperFrames (Apache-2.0) é tratado à parte.
 3. Trocar "npx skills add heygen-com/hyperframes" pelo HyperFrames que o próprio Fusemovie instala.
 4. Ninguém do projeto roda o render ou o Chrome headless localmente; isso fica para o teste real do
    dono.
+
+## Resultado (2026-12-06)
+
+Entraram 14 skills: as 8 do charlie947 e as 6 do iart-ai, limpas de Remotion, After Effects e GSAP.
+Ficaram de fora:
+- **Mort1d:** depende de scripts com Chrome e de fontes.
+- **Barty-Bart:**
+  - os explainers têm um render próprio por Playwright;
+  - o `motion-broll` traz fontes `.woff2`;
+  - o `sound-effects` precisa de cerca de 120 arquivos `.ogg`.
