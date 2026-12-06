@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
 use filmcraft_ui_egui::codex_panel::{CodexEvent, MotionNotice};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// The HyperFrames CLI release the skills' launcher runs (the skills are vendored from it).
 pub const CLI_VERSION: &str = "0.10.15";
@@ -36,7 +36,7 @@ then import the MP4 with the `media_import` tool and place it on the timeline wi
 Run the HyperFrames CLI only as `node \"{launcher}\" <command> <args>` (that is what the skills mean by `npx hyperframes`), from the HyperFrames project's folder. \
 Use the shell and the file tools only for HyperFrames work in the motion folder, never on the open project or its media: change the project only with the `fusemovie` tools. \
 Never run `preview`, `play`, `auth`, `share`, `publish`, `cloud`, `events`, `feedback`, `telemetry` or `upgrade`, and never send usage notes, ratings or reports to HeyGen, \
-even when a skill says to: skip those steps without asking. Check a composition with `lint`, `check` and `snapshot` before you render.";
+even when a skill says to: skip those steps without asking. Check a composition with `lint`, `check` and `snapshot` before you render. Also available by name: `motion-effects`, `vox-explainer`, `launch-video`, `milestone-reveal`, `title-sequence-3d`, `animated-chart`, `brand-intake`, `reel-export` (ready-made motion pieces) and `animation-principles`, `beat-sync-editing`, `shot-composition`, `motion-art-direction`, `color-motion`, `motion-background` (craft and rhythm); render any of them with `hyperframes`.";
 const NO_NODE: &str = "Motion graphics are not available here (Node.js was not found): say so if asked, and don't try HyperFrames.";
 const NO_FFMPEG: &str = "FFmpeg is not installed, so HyperFrames cannot render yet: when motion graphics are asked for, \
 ask the user to click Install FFmpeg in the AI panel and to tell you when it is done, then try again.";

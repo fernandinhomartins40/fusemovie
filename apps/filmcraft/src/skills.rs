@@ -2,7 +2,9 @@
 //! the files it refers to, which Claude Code and Codex load from a skills folder. The HyperFrames
 //! skills (motion graphics: HTML animated and rendered to MP4) are vendored, unchanged, from
 //! heygen-com/hyperframes (Apache-2.0, `vendor/hyperframes/LICENSE` and `NOTICE`), without their
-//! tests and font files.
+//! tests and font files. The motion and editing skills in `skills_motion.rs` come from MIT
+//! repositories (charlie947/motion-graphics-skills, iart-ai/motion-design-skills), edited to point
+//! at HyperFrames, without fonts or binaries.
 
 use std::path::Path;
 
@@ -41,10 +43,10 @@ pub fn install(dir: &Path, name: &str, files: &[(&str, &[u8])]) -> Result<(), St
     Ok(())
 }
 
-/// Installs the HyperFrames skills in `dir`; a failure is logged, never fatal (the chat still works
-/// without motion graphics).
+/// Installs the HyperFrames skills and the open motion and editing skills (`skills_motion.rs`) in
+/// `dir`; a failure is logged, never fatal (the chat still works without motion graphics).
 pub fn install_hyperframes(dir: &Path) {
-    for (name, files) in HYPERFRAMES {
+    for (name, files) in HYPERFRAMES.iter().chain(crate::skills_motion::MOTION_SKILLS) {
         if let Err(e) = install(dir, name, files) {
             log::warn!("skill {name} not installed: {e}");
         }
@@ -265,5 +267,32 @@ mod tests {
             assert!(!files.iter().any(|(f, _)| f.ends_with(".woff2") || f.ends_with(".test.mjs")), "{name}: no fonts or tests");
         }
         assert!(HYPERFRAMES[0].1.iter().any(|(f, _)| format!("hyperframes/{f}") == HYPERFRAMES_LAUNCHER));
+    }
+
+    #[test]
+    fn motion_skills_are_clean_and_install() {
+        let banned = ["remotion", "gsap", "after effects", "davinci", "npx skills", "iart.ai"];
+        assert!(crate::skills_motion::MOTION_SKILLS.len() >= 14);
+        let dir = std::env::temp_dir().join(format!("fusemovie-motion-skills-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        install_hyperframes(&dir);
+        for (name, files) in crate::skills_motion::MOTION_SKILLS {
+            let skill = files.iter().find(|(f, _)| *f == "SKILL.md").map(|(_, b)| String::from_utf8_lossy(b).replace('\r', ""));
+            let skill = skill.unwrap_or_default();
+            assert!(skill.starts_with("---\n") && skill.contains(&format!("\nname: {name}\n")), "{name} has frontmatter with its name");
+            for (f, bytes) in *files {
+                let lower = f.to_lowercase();
+                assert!(![".woff", ".woff2", ".ttf", ".otf", ".zip"].iter().any(|e| lower.ends_with(e)), "{name}/{f}: no fonts or archives");
+                assert!(!lower.contains(".test."), "{name}/{f}: no tests");
+                let text = String::from_utf8_lossy(bytes).to_lowercase();
+                // The "Modified for Fusemovie" comment is the only place allowed to name what was removed.
+                let text: String = text.lines().filter(|l| !l.starts_with("<!-- modified for fusemovie")).collect::<Vec<_>>().join("\n");
+                for word in banned {
+                    assert!(!text.contains(word), "{name}/{f} mentions {word}");
+                }
+                assert!(dir.join(name).join(f).is_file(), "{name}/{f} installed");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
