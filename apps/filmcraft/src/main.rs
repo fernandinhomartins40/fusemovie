@@ -43,6 +43,7 @@ mod native_color;
 #[cfg(target_os = "macos")]
 mod native_menu;
 mod skills;
+mod skills_motion;
 mod team_backend;
 mod window_raise;
 
