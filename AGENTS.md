@@ -18,7 +18,7 @@ discordam, esta seção vale.
 - Toda string nova passa pelo `tl!` e ganha linha em `crates/ui-egui/src/i18n/pt-br.tsv` no mesmo
   commit. Cores só por `theme::Tokens`.
 - Testes do layout antigo usam `FilmcraftApp::new_classic`; o padrão (`new`) é o Studio.
-- As marcas ArtCraft de `docs/brand/` não podem ser usadas (fork).
+- As marcas ArtCraft não podem ser usadas (fork); a pasta `docs/brand/` foi removida.
 - Armadilhas do egui deste fork: `ctx.data` dentro de `ctx.data_mut` trava o app; usar
   `Id::unique`, não `Id::new`; `ScrollArea::horizontal` não converte a roda vertical.
 - Não ler arquivos grandes inteiros (`menus.rs`, `effect_controls.rs`, `monitor.rs`): Grep e trechos.
@@ -163,12 +163,10 @@ reproduce an image (for example, point lists traced from someone else's icon).
    `crates/media`, procedural looks in `crates/render`) are original work under the project licence
    and are listed in `ATTRIBUTION.md`.
 7. **When in doubt, leave it out** and draw or generate it yourself.
-8. **The one exception: first-party ArtCraft brand marks.** The ArtCraft name and logos in `docs/brand/`
-   are trademarks of the ArtCraft Team, not open source, usable only unmodified and only in the context of
-   FilmCraft under `docs/brand/LICENSE-brand.txt`; forks and modified versions must remove them. They still
-   need a sidecar and an `ATTRIBUTION.md` row (licence `LicenseRef-ArtCraft-Trademark`). No other
-   non-open asset is allowed, and this exception never covers third-party marks (Adobe, Discord, GitHub
-   and other logos stay out; draw a generic icon instead).
+8. **No ArtCraft brand marks in this fork.** The ArtCraft name and logos are trademarks of the ArtCraft
+   Team, not open source, and FilmCraft's brand license asks forks and modified versions to remove them;
+   `docs/brand/` was removed. Do not add them back. No non-open asset is allowed, and third-party marks
+   (Adobe, Discord, GitHub and other logos) stay out; draw a generic icon instead.
 9. **Fonts live in [storytold/craft-fonts](https://github.com/storytold/craft-fonts), never in this
    repo.** Don't commit new font files (the small Latin UI fonts already in `assets/fonts/` stay). A
    font FilmCraft needs is added to craft-fonts, which the app reads through the optional build input

@@ -78,7 +78,7 @@ Tudo aqui é pequeno e mecânico. Faça direto no `studio-redesign`, em um commi
    - Toda string nova passa pelo `tl!` e ganha linha em `crates/ui-egui/src/i18n/pt-br.tsv` no mesmo
      commit. Cores só por `theme::Tokens`.
    - Testes do layout antigo usam `FilmcraftApp::new_classic`; o padrão (`new`) é o Studio.
-   - As marcas ArtCraft de `docs/brand/` não podem ser usadas (fork).
+   - As marcas ArtCraft não podem ser usadas (fork); a pasta `docs/brand/` foi removida.
    - Armadilhas do egui deste fork: `ctx.data` dentro de `ctx.data_mut` trava o app; usar
      `Id::unique`, não `Id::new`; `ScrollArea::horizontal` não converte a roda vertical.
    - Não ler arquivos grandes inteiros (`menus.rs`, `effect_controls.rs`, `monitor.rs`): Grep e trechos.
