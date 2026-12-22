@@ -1858,12 +1858,15 @@ name = "filmcraft"
 version = "0.17.0"
 dependencies = [
  "arboard",
+ "base64 0.23.1",
  "chrono",
  "cpal",
+ "ed25519-dalek",
  "eframe",
  "egui",
  "filmcraft-engine",
  "filmcraft-export",
+ "filmcraft-format",
  "filmcraft-gpu",
  "filmcraft-platform",
  "filmcraft-project",
@@ -1881,6 +1884,7 @@ dependencies = [
  "pollster 1.0.1",
  "rfd",
  "rustls-rustcrypto",
+ "serde",
  "serde_json",
  "subtle",
  "sys-locale",

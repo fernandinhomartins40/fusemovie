@@ -375,9 +375,13 @@ fn authenticated_tcp_request_reaches_the_ui_queue() {
 #[test]
 fn malformed_agent_closes_before_the_command_runs() {
     for bad in [json!(""), json!("Montador"), json!("x".repeat(25)), json!(7), json!(null)] {
-        let input = format!("{}
+        let input = format!(
+            "{}
 {}
-", json!({"token": TOKEN, "agent": bad, "method": "app.quit"}), json!({"token": TOKEN, "method": "ui.inspect"}));
+",
+            json!({"token": TOKEN, "agent": bad, "method": "app.quit"}),
+            json!({"token": TOKEN, "method": "ui.inspect"})
+        );
         let (replies, calls) = run(input.as_bytes());
         assert!(calls.is_empty(), "{bad}: {calls:?}");
         assert_eq!(replies.len(), 1);

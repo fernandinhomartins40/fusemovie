@@ -796,7 +796,13 @@ fn render_preview(app: &FilmcraftApp, p: &Value) -> Result<Value, String> {
         Some(v) => Some(filmcraft_project::ItemId(v.as_u64().ok_or("`item` must be a media item id")?)),
     };
     let max = match p.get("maxSide") {
-        None | Some(Value::Null) => if item.is_some() { 512 } else { 960 },
+        None | Some(Value::Null) => {
+            if item.is_some() {
+                512
+            } else {
+                960
+            }
+        }
         Some(v) => v.as_u64().and_then(|m| u32::try_from(m).ok()).filter(|m| *m <= 8192).ok_or("`maxSide` must be an integer up to 8192")?,
     };
     let frame = match item {
@@ -941,13 +947,8 @@ mod codex_render_preview_tests {
     fn codex_render_preview_item_renders_media_without_touching_the_sequence() {
         let mut app = FilmcraftApp::new(filmcraft_engine::Session::default());
         let _ = app.session.execute("file.openDemoProject", json!({}));
-        let Some(item) = app
-            .session
-            .project
-            .items
-            .values()
-            .find(|i| matches!(&i.kind, filmcraft_project::ItemKind::Media(m) if m.info.video.is_some()))
-            .map(|i| i.id)
+        let Some(item) =
+            app.session.project.items.values().find(|i| matches!(&i.kind, filmcraft_project::ItemKind::Media(m) if m.info.video.is_some())).map(|i| i.id)
         else {
             panic!("the demo has video media")
         };

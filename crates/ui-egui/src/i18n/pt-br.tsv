@@ -3956,3 +3956,11 @@ team.role	Reviewer	Revisor
 	Opens a window that installs FFmpeg with winget. The app notices when it is done.	Abre uma janela que instala o FFmpeg pelo winget. O app percebe sozinho quando terminar.
 	Could not open the FFmpeg installer.	Não foi possível abrir o instalador do FFmpeg.
 	Install FFmpeg with your package manager, then start a new conversation.	Instale o FFmpeg pelo gerenciador de pacotes do sistema e depois comece uma nova conversa.
+	Sign in to Fuse	Entrar no Fuse
+	Email	E-mail
+	Password	Senha
+	Sign In	Entrar
+	Enter your email and password.	Digite seu e-mail e sua senha.
+	Could not sign in. Check your connection and try again.	Não foi possível entrar. Confira sua conexão e tente de novo.
+	Your access to {app} is not enabled. Talk to Fernando.	Seu acesso ao {app} não está liberado. Fale com o Fernando.
+	Sign Out of Fuse	Sair do Fuse

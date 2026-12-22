@@ -9,8 +9,8 @@ use egui_kittest::Harness;
 use filmcraft_engine::Session;
 
 use super::home::tests::{assert_fits, snapshot};
-use super::tests::{click_id, harness_with, rect_of};
 use super::team_screen::{self, REEL_PRESET};
+use super::tests::{click_id, harness_with, rect_of};
 use crate::FilmcraftApp;
 use crate::codex_panel::{CodexEvent, CodexLink, CodexRequest};
 use crate::team::{self, Stage, TaskState};
@@ -87,7 +87,16 @@ fn studio_team_form_validates_then_prepares_the_project_and_starts() {
     for (w, hgt) in [(1440.0, 900.0), (1100.0, 620.0)] {
         let mut r = form(w, hgt);
         assert_fits(&r.h, w, hgt, "team.form.");
-        for id in ["team.form.material", "team.form.briefing", "team.form.recipe", "team.form.duration", "team.form.format.2", "team.form.provider.claude", "team.form.create", "team.form.back"] {
+        for id in [
+            "team.form.material",
+            "team.form.briefing",
+            "team.form.recipe",
+            "team.form.duration",
+            "team.form.format.2",
+            "team.form.provider.claude",
+            "team.form.create",
+            "team.form.back",
+        ] {
             assert!(r.h.state().auto.find(id).is_some(), "{id} missing at {w}×{hgt}");
         }
         if w > 1400.0 {
@@ -220,7 +229,11 @@ fn demo_app(links: &Links) -> FilmcraftApp {
 fn studio_team_start_from_the_chat_starts_the_director_and_shows_the_column() {
     let links = Links::default();
     let mut app = demo_app(&links);
-    let reply = chat_start(&mut app, Some(crate::agent_cursors::CHAT_AGENT), serde_json::json!({"briefing": "A reel of the demo clips", "recipe": "product_ad", "duration": 20, "format": "1:1"}));
+    let reply = chat_start(
+        &mut app,
+        Some(crate::agent_cursors::CHAT_AGENT),
+        serde_json::json!({"briefing": "A reel of the demo clips", "recipe": "product_ad", "duration": 20, "format": "1:1"}),
+    );
     assert_eq!(reply, serde_json::json!({"ok": true}));
     assert_eq!(team::view(&app).map(|v| v.stage), Some(Stage::Planning));
     assert!(team_screen::active(&app), "the team's column shows");

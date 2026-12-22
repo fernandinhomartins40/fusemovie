@@ -33,11 +33,21 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let menu = Rect::from_min_size(pos2(x, cy - 17.0), vec2(34.0, 34.0));
     let resp = style::icon_button(ui, menu, egui::Id::unique("studio-menu"), Icon::Hamburger, false, &t, tl!("Menu"));
     app.auto.add("studio.menu", menu, "Menu");
+    let mut sign_out = false;
     egui::Popup::menu(&resp).show(|ui| {
         if let Some(id) = crate::menus::menu_tree(app, ui) {
             run = Some(id);
         }
+        if app.hooks.fuse_sign_out.is_some() {
+            ui.separator();
+            let r = ui.button(tl!("Sign Out of Fuse"));
+            app.auto.add_response("studio.signOut", &r, "Sign Out of Fuse");
+            sign_out = r.clicked();
+        }
     });
+    if sign_out {
+        super::gate::sign_out(app);
+    }
     x = menu.right() + 10.0;
     let name = ui.painter().text(pos2(x, cy), Align2::LEFT_CENTER, style::APP_NAME, Tokens::semibold(if compact { 16.0 } else { 18.0 }), t.text);
     x = name.right() + 12.0;

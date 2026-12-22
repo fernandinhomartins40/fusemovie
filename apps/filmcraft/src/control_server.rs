@@ -216,7 +216,12 @@ fn parse_line(bytes: &[u8], token: &str) -> Line {
         Some(Value::String(a)) if valid_agent_id(a) => Some(a.clone()),
         Some(_) => return Line::Reject("invalid `agent` (expected 1-24 of a-z, 0-9 and -); closing the connection".into()),
     };
-    Line::Request { id: obj.get("id").cloned().unwrap_or(Value::Null), method: method.to_string(), params: obj.get("params").cloned().unwrap_or(json!({})), agent }
+    Line::Request {
+        id: obj.get("id").cloned().unwrap_or(Value::Null),
+        method: method.to_string(),
+        params: obj.get("params").cloned().unwrap_or(json!({})),
+        agent,
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]

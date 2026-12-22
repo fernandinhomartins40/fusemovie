@@ -76,7 +76,8 @@ deste plano).
 ## Etapas
 
 1. **S1 · Servidor:** API, passe, administração com TOTP, Docker, deploy no VPS e testes.
-2. **S2 · Fusemovie:** tela Entrar no Fuse, passe, renovação, chave no instalador e testes.
+2. **S2 · Fusemovie:** tela Entrar no Fuse, passe, renovação, chave no instalador e testes. Feito em 2026-12-08
+   (`apps/filmcraft/src/acesso.rs`, `crates/ui-egui/src/studio/gate.rs`; Sair do Fuse no menu ☰).
 3. **S3 · Fuse Open Photo:** a mesma porta, reaproveitando o código da S2.
 
 O dono confirma antes de cada passo que mexe fora deste repositório: criar o repositório, mexer no

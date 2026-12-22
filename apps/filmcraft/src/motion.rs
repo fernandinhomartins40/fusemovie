@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
 use filmcraft_ui_egui::codex_panel::{CodexEvent, MotionNotice};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// The HyperFrames CLI release the skills' launcher runs (the skills are vendored from it).
 pub const CLI_VERSION: &str = "0.10.15";

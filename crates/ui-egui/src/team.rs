@@ -417,7 +417,9 @@ fn parse_start(app: &FilmcraftApp, req: &ControlRequest, args: &Value) -> Result
         return Err(tl!("team.start takes an object with a briefing.").into());
     }
     let briefing = match args.get("briefing") {
-        Some(Value::String(b)) if b.chars().count() > MAX_BRIEFING => return Err(tlf!("The briefing is too long (at most {max} characters).", max = MAX_BRIEFING)),
+        Some(Value::String(b)) if b.chars().count() > MAX_BRIEFING => {
+            return Err(tlf!("The briefing is too long (at most {max} characters).", max = MAX_BRIEFING));
+        }
         Some(Value::String(b)) => b.trim().to_string(),
         Some(_) => return Err(tl!("`briefing` must be text.").into()),
         None => String::new(),

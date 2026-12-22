@@ -270,3 +270,16 @@ botão "Instalar FFmpeg".
 As skills do Fusemovie e do HyperFrames ficam nas pastas de skills documentadas de cada provedor:
 - **Claude Code:** `.claude/skills` dentro da pasta de trabalho do processo.
 - **Codex:** `$CODEX_HOME/skills` e `.agents/skills` dentro da pasta de trabalho.
+
+## 2026-12-08 · Entrar no Fuse no app (S2)
+
+- **Chave embutida inválida:** se `FUSE_ACESSO_CHAVE` existe mas não é uma chave Ed25519 válida, a
+  porta fica fechada (a tela aparece e entrar sempre falha, com erro no log). É a opção segura: um
+  build quebrado não abre sem passe. Um teste confere que a chave do `build-windows.yml` é válida.
+- **Sair do Fuse** (menu ☰ do Studio) apaga só o passe de `acesso.json` e mantém o id do aparelho.
+  Apagar o arquivo inteiro geraria um aparelho novo a cada saída e gastaria o limite de 2 aparelhos
+  do amigo. O mesmo vale para o bloqueio na renovação.
+- **Renovação:** só o 403 `{"bloqueado":true}` traz a porta de volta. Sem rede, erro do servidor, 401
+  ou passe novo que não confere mantêm o passe guardado enquanto ele valer.
+- **Dependências novas do app:** `ed25519-dalek` 2 (BSD-3-Clause) e `base64` 0.23 (MIT OR
+  Apache-2.0), as duas já no `Cargo.lock`.

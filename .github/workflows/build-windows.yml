@@ -108,6 +108,9 @@ jobs:
           "FILMCRAFT_NODE_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Build and package
+        env:
+          # Entrar no Fuse (docs/fusemovie/ACESSO.md): the access server's public key, not a secret.
+          FUSE_ACESSO_CHAVE: t48/jZTTH5CBgUxMMI/x+bo8DfgvDb8IRoYRLqi6wOo=
         run: pwsh packaging/windows/package.ps1 -Arch x64
 
       # The release below reads dist/release itself: an artifact-service outage must not block it.

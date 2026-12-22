@@ -20,6 +20,7 @@ use crate::dock::PanelKind;
 use crate::state;
 
 pub mod bottom;
+pub mod gate;
 pub(crate) mod home;
 pub mod mode_bar;
 pub(crate) mod new_doc;
@@ -89,6 +90,8 @@ pub struct StudioState {
     pub search: top_bar::Search,
     /// "Create with the team": the form and the run's column.
     pub team: team_screen::TeamUi,
+    /// Entrar no Fuse: the access gate drawn over everything while shown.
+    pub gate: gate::Gate,
 }
 
 impl Default for StudioState {
@@ -104,6 +107,7 @@ impl Default for StudioState {
             tools_open: false,
             search: Default::default(),
             team: Default::default(),
+            gate: Default::default(),
         }
     }
 }
@@ -193,7 +197,9 @@ pub fn frame(app: &mut FilmcraftApp, ui: &mut egui::Ui, full: Rect) {
 
 /// Home instead of the editor: the Home button (Import) or an empty project.
 fn home_wanted(app: &FilmcraftApp) -> bool {
-    app.ui.mode == state::Mode::Import || app.studio.team.form.is_some() || (app.session.state.active_sequence.is_none() && app.session.project.items.is_empty())
+    app.ui.mode == state::Mode::Import
+        || app.studio.team.form.is_some()
+        || (app.session.state.active_sequence.is_none() && app.session.project.items.is_empty())
 }
 
 /// A press in a region gives its panel the keyboard focus, as a click in a docked panel does:

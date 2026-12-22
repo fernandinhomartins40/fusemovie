@@ -396,8 +396,7 @@ fn parse_item<'a, 'input>(
     }
 
     if effects.is_empty() {
-        let reason =
-            if unsupported.is_empty() { "the preset has no effect data".to_string() } else { "none of its effects are supported here".to_string() };
+        let reason = if unsupported.is_empty() { "the preset has no effect data".to_string() } else { "none of its effects are supported here".to_string() };
         return Err(SkippedPreset { name: name.to_string(), effects: unsupported, reason });
     }
 

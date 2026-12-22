@@ -23,6 +23,7 @@
 #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable))]
 
+mod acesso;
 mod app_nap;
 mod appearance;
 mod args;
@@ -400,6 +401,7 @@ fn app_creator(launch: Launch, graphics: graphics::GraphicsStart, created: Arc<A
         app.hooks.team = Some(team_backend::service(assistants));
         app.hooks.higgsfield = Some(higgsfield::service(cc.egui_ctx.clone()));
         app.hooks.fetch = Some(std::sync::Arc::new(higgsfield::fetch));
+        acesso::install(&mut app, &cc.egui_ctx);
         Ok(Box::new(app))
     })
 }

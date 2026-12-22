@@ -120,21 +120,19 @@ fn get(agent: &ureq::Agent, url: &str) -> Result<Fetched, String> {
 }
 
 /// Pure Rust TLS with the operating system's certificate verifier (as the speech models' downloads).
-fn agent(https_only: bool) -> ureq::Agent {
+pub(crate) fn tls_config() -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
     let provider = std::sync::Arc::new(rustls_rustcrypto::provider());
-    ureq::Agent::config_builder()
-        .tls_config(
-            ureq::tls::TlsConfig::builder()
-                .provider(ureq::tls::TlsProvider::Rustls)
-                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-                .unversioned_rustls_crypto_provider(provider)
-                .build(),
-        )
-        .https_only(https_only)
-        .timeout_connect(Some(Duration::from_secs(20)))
-        .timeout_global(Some(DOWNLOAD))
-        .build()
-        .into()
+    ureq::Agent::config_builder().tls_config(
+        ureq::tls::TlsConfig::builder()
+            .provider(ureq::tls::TlsProvider::Rustls)
+            .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+            .unversioned_rustls_crypto_provider(provider)
+            .build(),
+    )
+}
+
+fn agent(https_only: bool) -> ureq::Agent {
+    tls_config().https_only(https_only).timeout_connect(Some(Duration::from_secs(20))).timeout_global(Some(DOWNLOAD)).build().into()
 }
 
 #[cfg(test)]

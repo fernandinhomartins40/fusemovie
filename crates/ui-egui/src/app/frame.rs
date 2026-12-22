@@ -53,6 +53,10 @@ impl FilmcraftApp {
         let t = self.tokens;
         let full = ui.max_rect();
         ui.painter().rect_filled(full, 0.0, t.app_bg);
+        if crate::studio::gate::poll(self, &ctx) {
+            crate::studio::gate::show(self, ui, full);
+            return;
+        }
         if self.ui.fullscreen_program {
             ui.painter().rect_filled(full, 0.0, egui::Color32::BLACK);
             panels::monitor::show(self, ui, full, panels::monitor::Which::Program);

@@ -112,6 +112,12 @@ pub struct HostHooks {
     /// The HTTP GET behind `media.importUrl`, called on a worker thread. Without it the command
     /// says downloads are not available.
     pub fetch: Option<crate::team::shots::FetchFn>,
+    /// Entrar no Fuse ([`crate::studio::gate`]): asks the access server with the email and password
+    /// on a worker thread and keeps the pass it returns. Answers `Ok` once signed in, or the
+    /// server's message. Without it the gate is never shown.
+    pub fuse_sign_in: Option<crate::studio::gate::SignInFn>,
+    /// Sair do Fuse: forgets the pass. Without it the ☰ menu has no Sign Out of Fuse.
+    pub fuse_sign_out: Option<Box<dyn FnMut()>>,
 }
 
 /// What [`HostHooks::clipboard_media`] found on the system clipboard.
